@@ -120,7 +120,35 @@ const EN_STATIC = {
  "Снять выделение": "Clear the selection",
  "отпустите файлы — они добавятся в коллекцию": "drop the files — they will be added to the collection",
  "Закрыть просмотр": "Close the preview",
- "Закрыть": "Close"
+ "Закрыть": "Close",
+ "файлы": "files",
+ "тип": "type",
+ "изменён": "modified",
+ "папка": "folder",
+ "читаю текст из индекса…": "reading the text from the search…",
+ "индексирую коллекцию…": "indexing the collection…",
+ "описываю картинку моделью…": "describing the picture with a model…",
+ "просканировано ": "scanned ",
+ "Открыть": "Open",
+ "Скачать": "Download",
+ "Править файл": "Edit the file",
+ "Расшифровать": "Transcribe",
+ "Показать в папке": "Show in the folder",
+ "Описание модели": "The model's description",
+ "Текст": "Text",
+ "нет": "none",
+ "да": "yes",
+ "—": "—",
+ "выбрано": "selected",
+ "файлов": "files",
+ "ещё": "more",
+ "из": "of",
+ "все файлы": "all files",
+ "убрано вами": "removed by you",
+ "описано моделью": "described by a model",
+ "архив готов": "the archive is ready",
+ "нет текста": "no text",
+ "пусто": "empty"
 };
 
 function t(text, values) {
@@ -130,28 +158,50 @@ function t(text, values) {
   return out;
 }
 
-// translateStatic walks the page once: the markup's own words and the hints of its controls.
+// translateStatic walks the page: the markup's own words, the hints of its controls, and every piece
+// a render adds later. The map is keyed by the Russian text, so an unknown string stays Russian
+// instead of turning into a hole.
+let translating = false;
+
 function translateStatic(root) {
-  if (lang !== 'en') return;
-  const walker = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      const tag = node.parentElement ? node.parentElement.tagName : '';
-      return (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
-    },
-  });
-  const nodes = [];
-  while (walker.nextNode()) nodes.push(walker.currentNode);
-  for (const node of nodes) {
-    const key = node.nodeValue.trim();
-    if (key && EN_STATIC[key] !== undefined) node.nodeValue = node.nodeValue.replace(key, EN_STATIC[key]);
-  }
-  for (const el of document.querySelectorAll('[title],[placeholder],[aria-label]')) {
-    for (const attr of ['title', 'placeholder', 'aria-label']) {
-      const value = el.getAttribute(attr);
-      if (value && EN_STATIC[value] !== undefined) el.setAttribute(attr, EN_STATIC[value]);
+  if (lang !== 'en' || translating) return;
+  translating = true;
+  try {
+    const walker = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const tag = node.parentElement ? node.parentElement.tagName : '';
+        return (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      const key = node.nodeValue.trim();
+      if (key && EN_STATIC[key] !== undefined) {
+        // keep the spaces around the words: "Добавить<span> файлы</span>" is two text nodes
+        node.nodeValue = node.nodeValue.replace(key, EN_STATIC[key]);
+      }
     }
+    for (const el of document.querySelectorAll('[title],[placeholder],[aria-label]')) {
+      for (const attr of ['title', 'placeholder', 'aria-label']) {
+        const value = el.getAttribute(attr);
+        if (value && EN_STATIC[value] !== undefined) el.setAttribute(attr, EN_STATIC[value]);
+      }
+    }
+    document.documentElement.lang = 'en';
+  } finally {
+    translating = false;
   }
-  document.documentElement.lang = 'en';
+}
+
+// A render replaces whole blocks of markup; this keeps the words translated after it, without
+// touching the code that builds them.
+if (lang === 'en' && typeof MutationObserver !== 'undefined') {
+  const observer = new MutationObserver(() => translateStatic());
+  document.addEventListener('DOMContentLoaded', () => {
+    translateStatic();
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
 }
 /* i18n:end */
 
