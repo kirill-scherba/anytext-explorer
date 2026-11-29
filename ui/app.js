@@ -1335,12 +1335,19 @@ function setMode(mode) {
   document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode))
   $('drives').hidden = !drives
   document.querySelector('.side').hidden = drives
+  document.querySelector('.shell').classList.toggle('no-side', drives)
   $('list').hidden = drives
   $('more').hidden = true
   $('bulkbar').hidden = true
   document.querySelector('.toolbar').hidden = drives
   $('preview').hidden = true
   document.querySelector('.shell').classList.remove('with-preview')
+  // The section travels in the address: a reload, a bookmark or a link to the drives keeps the
+  // person where they were instead of dropping them among the collections.
+  try {
+    const target = drives ? '#drives' : '#collections'
+    if (location.hash !== target) history.replaceState(null, '', target)
+  } catch (e) { /* an older browser: the section still switches */ }
   if (drives) loadDrives()
 }
 
@@ -1591,6 +1598,9 @@ function saveToCollection(entry) {
 document.querySelectorAll('#mode button').forEach((b) => {
   b.onclick = () => setMode(b.dataset.mode)
 })
+
+// A link to the drives opens the drives: #drives is what a person can paste into a message.
+if (location.hash === '#drives') setMode('drives')
 
 // The last line of the file: nothing else waits for it.
 translateStatic()

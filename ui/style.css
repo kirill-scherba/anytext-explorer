@@ -427,7 +427,12 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 /* ─── the drives ─────────────────────────────────────────────────────────
    The second section of the window: a place where files lie, not an index of them. The list keeps
    the geometry of the collections list, so the eye does not have to learn a second table. */
-.drives { padding: 4px 0 24px; }
+/* The drives take the whole window: the collections' drawer is hidden, and a shell of two columns
+   would still reserve its place - the list was squeezed into 250 pixels and the names disappeared
+   (29.11.2026). One column, and the list scrolls inside it. */
+.shell.no-side { grid-template-columns: minmax(0, 1fr); }
+.shell.no-side.with-preview { grid-template-columns: minmax(0, 1fr) 400px; }
+.drives { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 14px 24px; }
 .drive-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 10px; }
 .drive-head .who { color: var(--dim); font-size: 12.5px; }
 .drive-crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; }
