@@ -18,6 +18,12 @@
     <span class="badge-soft" id="collection-name">—</span>
   </div>
   <div class="bar-actions">
+    <!-- Two sections in one window: the collections of the installation, and the drives a person
+         connected. They are not mixed in one tree: a collection is an index, a drive is a place. -->
+    <div class="segmented" id="mode" role="group" aria-label="Раздел">
+      <button data-mode="collections" class="on" title="Коллекции установки">Коллекции</button>
+      <button data-mode="drives" title="Подключённые диски">Диски</button>
+    </div>
     <!-- On a phone the left column is a drawer: without this button the collections and folders
          are simply unreachable (25.11.2026). -->
     <button class="btn only-mobile" id="btn-side" aria-expanded="false"
@@ -88,6 +94,14 @@
     <div id="list" class="list" role="list"></div>
     <div id="drop" class="drop" hidden><span>отпустите файлы — они добавятся в коллекцию</span></div>
     <div id="more" class="more" hidden></div>
+
+    <!-- The drives: a provider that is not connected shows one button, a connected one shows its
+         tree. Nothing here is in the search until the person copies a file into a collection. -->
+    <section id="drives" class="drives" hidden>
+      <div class="drive-head" id="drive-head"></div>
+      <div class="drive-crumbs" id="drive-crumbs"></div>
+      <div class="drive-list" id="drive-list"></div>
+    </section>
   </main>
 
   <section class="preview" id="preview" hidden>

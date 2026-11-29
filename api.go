@@ -21,6 +21,8 @@ import (
 type app struct {
 	install *Install
 	permits permits
+	// disks is the section "Drives": the person's own Google Drive, and later other drives.
+	disks *disks
 }
 
 // routes is the whole API of the screen. Paths are relative to the module: the installation mounts it
@@ -30,6 +32,14 @@ func (a *app) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", a.health)
 	mux.HandleFunc("GET /api/state", a.state)
+	// The drives: the state of what is connected, the tree, the bytes and the text.
+	mux.HandleFunc("GET /api/disks", a.disksState)
+	mux.HandleFunc("POST /api/disks/auth", a.disksAuth)
+	mux.HandleFunc("GET /api/disks/list", a.disksList)
+	mux.HandleFunc("GET /api/disks/root", a.disksRoot)
+	mux.HandleFunc("GET /api/disks/raw", a.disksRaw)
+	mux.HandleFunc("GET /api/disks/text", a.disksText)
+	mux.HandleFunc("POST /api/disks/save", a.disksSave)
 	mux.HandleFunc("GET /api/files", a.files)
 	mux.HandleFunc("GET /api/text", a.text)
 	mux.HandleFunc("GET /api/signed", a.signed)

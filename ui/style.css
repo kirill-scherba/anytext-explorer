@@ -423,3 +423,27 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   .row { grid-template-columns: 18px 16px minmax(0, 1fr) 64px; }
   .row .chip, .row .date { display: none; }
 }
+
+/* ─── the drives ─────────────────────────────────────────────────────────
+   The second section of the window: a place where files lie, not an index of them. The list keeps
+   the geometry of the collections list, so the eye does not have to learn a second table. */
+.drives { padding: 4px 0 24px; }
+.drive-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 10px; }
+.drive-head .who { color: var(--dim); font-size: 12.5px; }
+.drive-crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; }
+.drive-crumbs button {
+  background: none; border: none; color: var(--accent); cursor: pointer; padding: 2px 4px;
+  font: inherit; border-radius: 6px;
+}
+.drive-crumbs button:hover { background: var(--accent-soft); }
+.drive-crumbs .sep { color: var(--dim); }
+.drive-list .row { grid-template-columns: 22px 1fr 92px 104px; cursor: pointer; }
+.drive-list .row .icon { font-size: 15px; text-align: center; }
+.drive-list .row .native { color: var(--warn); font-size: 11.5px; margin-left: 6px; }
+.drive-note { padding: 10px 4px; color: var(--dim); font-size: 12.5px; }
+.drive-preview { display: flex; flex-direction: column; gap: 10px; }
+.drive-preview img { max-width: 100%; border-radius: 8px; border: 1px solid var(--line); }
+.drive-preview pre {
+  margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12.5px;
+  max-height: 46vh; overflow: auto; background: var(--bg-raised); padding: 10px; border-radius: 8px;
+}

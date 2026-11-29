@@ -49,8 +49,8 @@ func main() {
 		base = "http://127.0.0.1:7787"
 	}
 
-	a := &app{install: newInstall(base)}
-	log.Printf("anytext-explorer %s: %s, installation %s", version, *addr, base)
+	a := &app{install: newInstall(base), disks: newDisks(configDir())}
+	log.Printf("anytext-explorer %s: %s, installation %s, drives %s", version, *addr, base, configDir())
 
 	srv := &http.Server{
 		Addr:              *addr,

@@ -1299,6 +1299,276 @@ listArea.addEventListener('drop', (e) => {
   uploadFiles(e.dataTransfer?.files)
 })
 
+
+// ─── drives ─────────────────────────────────────────────────────────────
+/* The second section of the window: the drives a person connected. A collection is an index of
+   files, a drive is a place where the files lie, and the copy between them is an explicit act - that
+   is why they are two sections and not one tree (docs/MODULES.md in anytext-gui). */
+const drive = {
+  mode: 'collections',
+  provider: 'gdrive',
+  label: 'Диск',
+  configured: false,
+  connected: false,
+  account: '',
+  note: '',
+  path: [{ id: '', name: 'Диск' }],
+  entries: [],
+  loading: false,
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function driveLabelOf(st) {
+  return st.label || 'Диск'
+}
+
+function drivePathText() {
+  return '/' + drive.path.map((p) => p.name).join('/')
+}
+
+// setMode switches the two sections: the collections keep their state, the drives read theirs when
+// the section is opened for the first time.
+function setMode(mode) {
+  drive.mode = mode
+  const drives = mode === 'drives'
+  document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode))
+  $('drives').hidden = !drives
+  document.querySelector('.side').hidden = drives
+  $('list').hidden = drives
+  $('more').hidden = true
+  $('bulkbar').hidden = true
+  document.querySelector('.toolbar').hidden = drives
+  $('preview').hidden = true
+  document.querySelector('.shell').classList.remove('with-preview')
+  if (drives) loadDrives()
+}
+
+async function loadDrives() {
+  try {
+    const data = await api('api/disks')
+    const st = (data.providers || []).find((p) => p.id === drive.provider) || {}
+    drive.configured = !!st.configured
+    drive.connected = !!st.connected
+    drive.account = st.account || ''
+    drive.note = st.error || ''
+    drive.label = driveLabelOf(st)
+  } catch (e) {
+    drive.configured = false
+    drive.note = e.message
+  }
+  drawDrives()
+  if (drive.connected) await openDrive()
+}
+
+function drawDrives() {
+  const head = $('drive-head')
+  const crumbs = $('drive-crumbs')
+  const box = $('drive-list')
+
+  if (!drive.configured) {
+    head.innerHTML = ''
+    crumbs.innerHTML = ''
+    box.innerHTML = '<div class="empty">' + esc(drive.note || 'диск не настроен') + '</div>'
+    return
+  }
+
+  if (!drive.connected) {
+    head.innerHTML = '<button class="btn accent" id="drive-connect">Подключить ' + esc(drive.label) + '</button>' +
+      (drive.note ? '<span class="who">' + esc(drive.note) + '</span>' : '')
+    crumbs.innerHTML = ''
+    box.innerHTML = '<div class="drive-note">Диск подключается один раз: Google спросит разрешение на чтение файлов, ' +
+      'и после этого они появятся здесь. Файл попадает в коллекцию только по вашему действию.</div>'
+    $('drive-connect').onclick = connectDrive
+    return
+  }
+
+  head.innerHTML = '<span class="who">' + esc(drive.account || 'подключено') + '</span>' +
+    '<button class="btn" id="drive-refresh">Обновить</button>'
+  $('drive-refresh').onclick = () => openDrive()
+
+  crumbs.innerHTML = drive.path.map((p, i) =>
+    (i ? '<span class="sep">/</span>' : '') +
+    '<button data-crumb="' + i + '">' + esc(p.name) + '</button>').join('')
+  crumbs.querySelectorAll('[data-crumb]').forEach((el) => {
+    el.onclick = () => {
+      drive.path = drive.path.slice(0, Number(el.dataset.crumb) + 1)
+      openDrive()
+    }
+  })
+
+  if (drive.loading) {
+    box.innerHTML = '<div class="empty">читаю диск…</div>'
+    return
+  }
+  if (!drive.entries.length) {
+    box.innerHTML = '<div class="empty">' + (drive.note ? esc(drive.note) : 'здесь пусто') + '</div>'
+    return
+  }
+  box.innerHTML = drive.entries.map(driveRow).join('')
+  box.querySelectorAll('[data-id]').forEach((el) => {
+    el.onclick = () => {
+      const entry = drive.entries.find((e) => e.id === el.dataset.id)
+      if (!entry) return
+      if (entry.dir) {
+        drive.path.push({ id: entry.id, name: entry.name })
+        openDrive()
+      } else {
+        previewDrive(entry)
+      }
+    }
+  })
+}
+
+function driveRow(e) {
+  const icon = e.dir ? '▣' : (e.mime && e.mime.indexOf('image/') === 0 ? '▤' : '▢')
+  const kind = e.export_as ? '<span class="native">' +
+    (e.export_as === 'text/csv' ? 'таблица Google' : 'документ Google') + '</span>' : ''
+  return '<div class="row" data-id="' + esc(e.id) + '" role="listitem">' +
+    '<span class="icon">' + icon + '</span>' +
+    '<span class="name">' + esc(e.name) + kind + '</span>' +
+    '<span class="size">' + (e.dir ? '' : humanSize(e.size)) + '</span>' +
+    '<span class="date">' + humanDate(e.modified) + '</span>' +
+    '</div>'
+}
+
+async function openDrive() {
+  const here = drive.path[drive.path.length - 1]
+  drive.loading = true
+  drawDrives()
+  try {
+    const data = await api('api/disks/list?provider=' + encodeURIComponent(drive.provider) +
+      '&id=' + encodeURIComponent(here.id) +
+      '&path=' + encodeURIComponent(drivePathText()))
+    drive.entries = data.entries || []
+    drive.note = ''
+  } catch (e) {
+    drive.entries = []
+    drive.note = e.message
+    toast(e.message, 'bad')
+  } finally {
+    drive.loading = false
+    drawDrives()
+  }
+}
+
+// connectDrive sends the person to Google in another window and waits for the token: the consent is
+// theirs to give, and the section asks the module until it appears.
+async function connectDrive() {
+  try {
+    const { url } = await post('api/disks/auth', { provider: drive.provider })
+    window.open(url, '_blank', 'noopener')
+    toast('подтвердите доступ в браузере…')
+    for (let i = 0; i < 60; i++) {
+      await sleep(3000)
+      const data = await api('api/disks')
+      const st = (data.providers || []).find((p) => p.id === drive.provider) || {}
+      if (st.connected) {
+        toast('диск подключён: ' + (st.account || ''), 'good')
+        drive.path = [{ id: '', name: drive.label }]
+        await loadDrives()
+        return
+      }
+    }
+    toast('доступ не подтверждён', 'bad')
+  } catch (e) {
+    toast(e.message, 'bad')
+  }
+}
+
+function driveRawURL(entry) {
+  return 'api/disks/raw?provider=' + encodeURIComponent(drive.provider) +
+    '&id=' + encodeURIComponent(entry.id) +
+    '&name=' + encodeURIComponent(entry.name || '') +
+    (entry.size ? '&size=' + entry.size : '')
+}
+
+async function previewDrive(entry) {
+  $('preview').hidden = false
+  document.querySelector('.shell').classList.add('with-preview')
+  $('preview-title').textContent = entry.name
+  const isImage = entry.mime && entry.mime.indexOf('image/') === 0
+  $('preview-media').innerHTML = isImage
+    ? '<img src="' + driveRawURL(entry) + '" alt="" />'
+    : ''
+
+  const meta =
+    '<dl class="meta">' +
+    '<dt>тип</dt><dd>' + esc(entry.export_as || entry.mime || '—') + '</dd>' +
+    '<dt>размер</dt><dd>' + humanSize(entry.size) + '</dd>' +
+    '<dt>изменён</dt><dd>' + humanDate(entry.modified) + '</dd>' +
+    '<dt>путь</dt><dd>' + esc((entry.path || '') + '/' + entry.name) + '</dd>' +
+    '<dt>в AnyText</dt><dd>' + (entry.export_as ? 'текст по запросу' : 'копии нет') + '</dd>' +
+    '</dl>'
+  $('preview-body').innerHTML = meta
+
+  const actions = []
+  if (entry.web) actions.push(button('Открыть в Google', () => window.open(entry.web, '_blank', 'noopener')))
+  if (!entry.export_as) actions.push(button('В коллекцию…', () => saveToCollection(entry), 'accent'))
+  if (!entry.export_as) actions.push(button('Скачать', () => downloadDrive(entry)))
+  $('preview-actions').innerHTML = actions.join('')
+
+  // A Google document has no bytes of its own: what can be read is its exported text.
+  if (entry.export_as) {
+    try {
+      const { text } = await api('api/disks/text?provider=' + encodeURIComponent(drive.provider) +
+        '&id=' + encodeURIComponent(entry.id))
+      $('preview-body').innerHTML = meta + '<div class="drive-preview"><pre>' + esc(text || '(пусто)') + '</pre></div>'
+      $('preview-actions').innerHTML = actions.concat(
+        button('В коллекцию…', () => saveToCollection(entry), 'accent')).join('')
+    } catch (e) {
+      $('preview-body').innerHTML = meta +
+        '<div class="drive-note" style="color:var(--bad)">текст не прочитался: ' + esc(e.message) + '</div>'
+    }
+  }
+}
+
+function downloadDrive(entry) {
+  const a = document.createElement('a')
+  a.href = driveRawURL(entry)
+  a.download = entry.name || 'file'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
+// saveToCollection is the bridge between the two sections: a copy of the file goes into the
+// collection the person names, and the search picks it up from there.
+function saveToCollection(entry) {
+  if (!state.collections.length) {
+    toast('в этой установке нет коллекций', 'bad')
+    return
+  }
+  const options = state.collections.map((b) =>
+    '<option value="' + esc(b.id) + '">' + esc(b.name) + '</option>').join('')
+  openModal('В коллекцию',
+    '<p>Копия файла «' + esc(entry.name) + '» будет скачана в выбранную коллекцию и проиндексирована. ' +
+    'На Диске файл остаётся на месте.</p>' +
+    '<select id="save-bucket">' + options + '</select>',
+    [
+      { label: 'Отмена', onClick: closeModal },
+      { label: 'Скопировать', kind: 'accent', onClick: async () => {
+          const bucket = $('save-bucket').value
+          closeModal()
+          progress(true)
+          try {
+            const res = await post('api/disks/save', {
+              provider: drive.provider, id: entry.id, name: entry.name, bucket,
+            })
+            toast('сохранено: ' + res.saved + (res.warning ? ' (' + res.warning + ')' : ''), res.warning ? 'bad' : 'good')
+          } catch (e) {
+            toast(e.message, 'bad')
+          } finally {
+            progress(false)
+          }
+        } },
+    ])
+}
+
+document.querySelectorAll('#mode button').forEach((b) => {
+  b.onclick = () => setMode(b.dataset.mode)
+})
+
 // The last line of the file: nothing else waits for it.
 translateStatic()
 
