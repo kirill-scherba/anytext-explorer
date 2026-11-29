@@ -85,6 +85,11 @@ type disks struct {
 	cfg       disksConfig
 	listeners map[string]net.Listener
 	states    map[string]string // last error of a provider, so the screen can say what went wrong
+	// redirects keeps the address of the flow that was handed to the browser. It is needed twice:
+	// the token exchange has to name the same address, and a person who reaches the module through
+	// the relay sees the loopback page fail on their own machine - the code then comes from the
+	// address in their browser instead of from the listener (29.11.2026).
+	redirects map[string]string
 }
 
 // disksConfig is the OAuth client of the module: one client per installation of AnyText, created by
@@ -96,7 +101,12 @@ type disksConfig struct {
 
 // newDisks answers the registry for the folder the credentials live in.
 func newDisks(dir string) *disks {
-	return &disks{dir: dir, listeners: map[string]net.Listener{}, states: map[string]string{}}
+	return &disks{
+		dir:       dir,
+		listeners: map[string]net.Listener{},
+		states:    map[string]string{},
+		redirects: map[string]string{},
+	}
 }
 
 // configDir is where the module keeps what belongs to the person: the OAuth client and the tokens.
@@ -229,10 +239,10 @@ const callbackPage = `<!doctype html><html lang="ru"><head><meta charset="utf-8"
 // so the address is asked from the system and forgotten as soon as the token is stored.
 func (d *disks) listen(id string) (string, error) {
 	d.mu.Lock()
-	if l, ok := d.listeners[id]; ok {
-		port := l.Addr().(*net.TCPAddr).Port
+	if _, ok := d.listeners[id]; ok {
+		redirect := d.redirects[id]
 		d.mu.Unlock()
-		return fmt.Sprintf("http://127.0.0.1:%d/oauth/callback", port), nil
+		return redirect, nil
 	}
 	d.mu.Unlock()
 
@@ -243,7 +253,18 @@ func (d *disks) listen(id string) (string, error) {
 	d.mu.Lock()
 	d.listeners[id] = l
 	d.mu.Unlock()
-	return fmt.Sprintf("http://127.0.0.1:%d/oauth/callback", l.Addr().(*net.TCPAddr).Port), nil
+	redirect := fmt.Sprintf("http://127.0.0.1:%d/oauth/callback", l.Addr().(*net.TCPAddr).Port)
+	d.mu.Lock()
+	d.redirects[id] = redirect
+	d.mu.Unlock()
+	return redirect, nil
+}
+
+// redirect answers the address of the flow that was handed to the browser.
+func (d *disks) redirect(id string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.redirects[id]
 }
 
 // serve answers the callback of one provider on its own listener and closes it afterwards: a receiver

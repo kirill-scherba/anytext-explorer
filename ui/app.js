@@ -1378,8 +1378,15 @@ function drawDrives() {
       (drive.note ? '<span class="who">' + esc(drive.note) + '</span>' : '')
     crumbs.innerHTML = ''
     box.innerHTML = '<div class="drive-note">Диск подключается один раз: Google спросит разрешение на чтение файлов, ' +
-      'и после этого они появятся здесь. Файл попадает в коллекцию только по вашему действию.</div>'
+      'и после этого они появятся здесь. Файл попадает в коллекцию только по вашему действию.</div>' +
+      '<div class="drive-manual">' +
+      '<div class="drive-note">Если окно AnyText открыто на другом компьютере, страница 127.0.0.1 там не откроется — ' +
+      'вставьте адрес из строки браузера целиком, и подключение завершится здесь.</div>' +
+      '<input id="drive-code" type="url" placeholder="http://127.0.0.1:…/oauth/callback?code=…" />' +
+      '<button class="btn" id="drive-code-ok">Подключить по адресу</button>' +
+      '</div>'
     $('drive-connect').onclick = connectDrive
+    $('drive-code-ok').onclick = finishManual
     return
   }
 
@@ -1471,6 +1478,22 @@ async function connectDrive() {
       }
     }
     toast('доступ не подтверждён', 'bad')
+  } catch (e) {
+    toast(e.message, 'bad')
+  }
+}
+
+// finishManual closes the flow with the code from the address bar: the browser of the person and
+// the machine of the installation are not always the same computer.
+async function finishManual() {
+  const input = $('drive-code')
+  const address = (input && input.value || '').trim()
+  if (!address) return
+  try {
+    const res = await post('api/disks/code', { provider: drive.provider, url: address })
+    toast('диск подключён: ' + (res.account || ''), 'good')
+    drive.path = [{ id: '', name: drive.label }]
+    await loadDrives()
   } catch (e) {
     toast(e.message, 'bad')
   }

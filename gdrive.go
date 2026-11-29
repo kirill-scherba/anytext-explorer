@@ -88,6 +88,32 @@ func (g *gdrive) AuthURL() (string, error) {
 	return cfg.AuthCodeURL("anytext", oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent")), nil
 }
 
+// FinishManual finishes a flow from the address the browser was sent to. A person who reaches this
+// module through the relay runs the browser on another computer, so the loopback page fails there;
+// the code in their address bar is the same code the listener was waiting for.
+func (g *gdrive) FinishManual(ctx context.Context, address string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || u.Host == "" {
+		return "", errors.New("вставьте адрес из строки браузера целиком")
+	}
+	if msg := u.Query().Get("error"); msg != "" {
+		return "", fmt.Errorf("Google отказал: %s", msg)
+	}
+	code := u.Query().Get("code")
+	if code == "" {
+		return "", errors.New("в адресе нет кода — скопируйте адрес, на который перебросило после согласия")
+	}
+	redirect := g.d.redirect(gdriveID)
+	if redirect == "" {
+		return "", errors.New("начните подключение заново: адрес возврата потерян")
+	}
+	cfg, err := g.oauthConfig(redirect)
+	if err != nil {
+		return "", err
+	}
+	return g.finish(ctx, cfg, code)
+}
+
 // finish exchanges the code, asks who the account is and stores the token.
 func (g *gdrive) finish(ctx context.Context, cfg *oauth2.Config, code string) (string, error) {
 	tok, err := cfg.Exchange(ctx, code)

@@ -67,6 +67,34 @@ func (a *app) disksAuth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"url": address})
 }
 
+// disksCode finishes the connection from the address the browser was sent to: the fallback for a
+// person whose browser is not on the machine of the installation.
+func (a *app) disksCode(w http.ResponseWriter, r *http.Request) {
+	if _, ok := diskPerson(w, r); !ok {
+		return
+	}
+	var req struct {
+		Provider string `json:"provider"`
+		URL      string `json:"url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.URL == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "нужен адрес из строки браузера"})
+		return
+	}
+	if req.Provider != gdriveID {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "такой диск не поддерживается"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+	defer cancel()
+	account, err := newGDrive(a.disks).FinishManual(ctx, req.URL)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"connected": true, "account": account})
+}
+
 // disksList answers the children of one folder of a drive.
 func (a *app) disksList(w http.ResponseWriter, r *http.Request) {
 	if _, ok := diskPerson(w, r); !ok {

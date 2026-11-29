@@ -447,3 +447,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12.5px;
   max-height: 46vh; overflow: auto; background: var(--bg-raised); padding: 10px; border-radius: 8px;
 }
+
+.drive-manual { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; max-width: 860px; }
+.drive-manual input {
+  flex: 1 1 320px; min-width: 240px; background: var(--bg-soft); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px;
+}

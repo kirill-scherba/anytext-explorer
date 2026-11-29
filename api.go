@@ -35,6 +35,7 @@ func (a *app) routes() http.Handler {
 	// The drives: the state of what is connected, the tree, the bytes and the text.
 	mux.HandleFunc("GET /api/disks", a.disksState)
 	mux.HandleFunc("POST /api/disks/auth", a.disksAuth)
+	mux.HandleFunc("POST /api/disks/code", a.disksCode)
 	mux.HandleFunc("GET /api/disks/list", a.disksList)
 	mux.HandleFunc("GET /api/disks/root", a.disksRoot)
 	mux.HandleFunc("GET /api/disks/raw", a.disksRaw)
