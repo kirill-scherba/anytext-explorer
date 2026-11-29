@@ -138,7 +138,6 @@ const EN_STATIC = {
  "Текст": "Text",
  "нет": "none",
  "да": "yes",
- "—": "—",
  "выбрано": "selected",
  "файлов": "files",
  "ещё": "more",
@@ -178,14 +177,19 @@ function translateStatic(root) {
     for (const node of nodes) {
       const key = node.nodeValue.trim();
       if (key && EN_STATIC[key] !== undefined) {
-        // keep the spaces around the words: "Добавить<span> файлы</span>" is two text nodes
-        node.nodeValue = node.nodeValue.replace(key, EN_STATIC[key]);
+        // Only a real change is written: assigning the same text back still counts as a character
+        // mutation, and an observer that answers its own writes is an endless loop that pins the
+        // tab (29.11.2026 - an identity entry '—' -> '—' did exactly that).
+        const next = node.nodeValue.replace(key, EN_STATIC[key]);
+        if (next !== node.nodeValue) node.nodeValue = next;
       }
     }
     for (const el of document.querySelectorAll('[title],[placeholder],[aria-label]')) {
       for (const attr of ['title', 'placeholder', 'aria-label']) {
         const value = el.getAttribute(attr);
-        if (value && EN_STATIC[value] !== undefined) el.setAttribute(attr, EN_STATIC[value]);
+        if (value && EN_STATIC[value] !== undefined && EN_STATIC[value] !== value) {
+          el.setAttribute(attr, EN_STATIC[value]);
+        }
       }
     }
     document.documentElement.lang = 'en';
