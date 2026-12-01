@@ -65,6 +65,9 @@ type syncState struct {
 	path string
 	// running answers whether a pass is in progress right now.
 	running bool
+	// done and total are the files of the pass: the drive's own count and how many are already read,
+	// which is what the block shows while a pass runs (01.12.2026).
+	done, total int
 	// lastError is the failure of the last pass, shown on the screen.
 	lastError string
 }
@@ -112,19 +115,22 @@ func (st *syncState) save() error {
 
 // SyncStatus is what the screen shows.
 type SyncStatus struct {
-	Configured bool         `json:"configured"`
-	Enabled    bool         `json:"enabled"`
-	Provider   string       `json:"provider,omitempty"`
-	Folder     string       `json:"folder,omitempty"`
-	FolderName string       `json:"folder_name,omitempty"`
-	Bucket     string       `json:"bucket,omitempty"`
-	Subfolder  string       `json:"subfolder,omitempty"`
-	LastRun    string       `json:"last_run,omitempty"`
-	LastNote   string       `json:"last_note,omitempty"`
-	LastError  string       `json:"last_error,omitempty"`
-	Running    bool         `json:"running"`
-	Documents  int          `json:"documents"`
-	Recent     []SyncRecent `json:"recent,omitempty"`
+	Configured bool   `json:"configured"`
+	Enabled    bool   `json:"enabled"`
+	Provider   string `json:"provider,omitempty"`
+	Folder     string `json:"folder,omitempty"`
+	FolderName string `json:"folder_name,omitempty"`
+	Bucket     string `json:"bucket,omitempty"`
+	Subfolder  string `json:"subfolder,omitempty"`
+	LastRun    string `json:"last_run,omitempty"`
+	LastNote   string `json:"last_note,omitempty"`
+	LastError  string `json:"last_error,omitempty"`
+	Running    bool   `json:"running"`
+	// Done and Total are the files of a pass in progress: the block counts them while it runs.
+	Done      int          `json:"done"`
+	Total     int          `json:"total"`
+	Documents int          `json:"documents"`
+	Recent    []SyncRecent `json:"recent,omitempty"`
 }
 
 // SyncRecent is one document of the last pass.
@@ -149,6 +155,8 @@ func (st *syncState) status() SyncStatus {
 		LastNote:   st.cfg.LastNote,
 		LastError:  st.lastError,
 		Running:    st.running,
+		Done:       st.done,
+		Total:      st.total,
 		Documents:  len(st.cfg.Files),
 	}
 	// The map is keyed by the drive id; a person reads names, so the list is sorted by name.
@@ -186,29 +194,35 @@ func (st *syncState) setConfig(in syncConfig) error {
 
 // run takes the text of every document of the drive into the collection. It answers the number of
 // documents written and skipped.
-func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, subfolder, folder string) (written, skipped, failed int, err error) {
+func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, subfolder, folder string) (SyncReport, error) {
+	var rep SyncReport
+	// A pass starts with an empty counter: the block must not show the previous pass's numbers.
+	a.setProgress(0, 0)
 	// The place inside the collection: a folder of the collection, created on the first pass. The
 	// installation refuses to write into a folder that is not part of the collection, and it is right
 	// to: a module must ask, not invent a place (01.12.2026).
 	target, terr := a.syncFolder(ctx, token, bucket, subfolder, true)
 	if terr != nil {
-		return 0, 0, 0, terr
+		return rep, terr
 	}
 	entries, err := walkDrive(ctx, provider, folder, "")
 	if err != nil {
-		return 0, 0, 0, err
+		return rep, err
 	}
+	a.setProgress(0, len(entries))
 	for _, e := range entries {
 		if ctx.Err() != nil {
-			return written, skipped, failed, ctx.Err()
+			return rep, ctx.Err()
 		}
 		text, terr := a.driveText(ctx, provider, token, e)
 		if terr != nil {
-			failed++
+			rep.Failed++
+			a.addProgress()
 			continue
 		}
 		if strings.TrimSpace(text) == "" {
-			skipped++
+			rep.Skipped++
+			a.addProgress()
 			continue
 		}
 		name := syncName(e)
@@ -216,13 +230,15 @@ func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, sub
 		prev, seen := a.sync.cfg.Files[e.ID]
 		a.sync.mu.Unlock()
 		if seen && prev.Modified == e.Modified && prev.Name == name {
-			skipped++
+			rep.Skipped++
+			a.addProgress()
 			continue
 		}
 		body := syncDocument(e, text)
 		path, uerr := a.install.UploadTo(ctx, token, bucket, target, name, strings.NewReader(body))
 		if uerr != nil {
-			failed++
+			rep.Failed++
+			a.addProgress()
 			continue
 		}
 		// The upload answers a file system path; the key has to be asked for separately.
@@ -237,9 +253,42 @@ func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, sub
 		a.sync.cfg.Files[e.ID] = syncFile{Name: name, Key: key, Modified: e.Modified, Chars: len([]rune(text))}
 		_ = a.sync.save()
 		a.sync.mu.Unlock()
-		written++
+		rep.Written++
+		a.addProgress()
 	}
-	return written, skipped, failed, nil
+
+	// The upload does not scan: reading the new files into the index is the client's step. Without it a
+	// person finds the documents in the folder and not in the search (01.12.2026).
+	if rep.Written > 0 {
+		stats, serr := a.install.Scan(ctx, token, bucket, "changed")
+		switch {
+		case serr != nil:
+			if strings.Contains(serr.Error(), "уже идёт") {
+				rep.IndexNote = "индексация уже идёт"
+			} else {
+				rep.IndexNote = "проиндексировать не удалось: " + serr.Error()
+			}
+		default:
+			if n, ok := stats["ingested"].(float64); ok {
+				rep.Indexed = int(n)
+			}
+		}
+	}
+	return rep, nil
+}
+
+// setProgress records how many files a pass has to read, and clears the counter of the previous one.
+func (a *app) setProgress(done, total int) {
+	a.sync.mu.Lock()
+	a.sync.done, a.sync.total = done, total
+	a.sync.mu.Unlock()
+}
+
+// addProgress counts one file read.
+func (a *app) addProgress() {
+	a.sync.mu.Lock()
+	a.sync.done++
+	a.sync.mu.Unlock()
 }
 
 // walkDrive lists the tree of a drive folder as entries of files with their path from the root.
@@ -352,9 +401,27 @@ func textExtension(name string) bool {
 // formatTime is the moment a pass happened, in the shape the screen shows.
 func formatTime(t time.Time) string { return t.Format("2006-01-02 15:04") }
 
+// SyncReport is what one pass did: files written into the collection, files passed over, failures,
+// documents the installation then read into the index, and a note when indexing did not happen.
+type SyncReport struct {
+	Written int `json:"written"`
+	Skipped int `json:"skipped"`
+	Failed  int `json:"failed"`
+	Indexed int `json:"indexed"`
+	// IndexNote explains a pass that indexed nothing: "индексация уже идёт" is not a failure.
+	IndexNote string `json:"index_note,omitempty"`
+}
+
 // SyncHint is one line for the journal.
-func SyncHint(written, skipped, failed int) string {
-	return fmt.Sprintf("с диска: записано %d, пропущено %d, ошибок %d", written, skipped, failed)
+func SyncHint(r SyncReport) string {
+	line := fmt.Sprintf("с диска: записано %d, пропущено %d, ошибок %d", r.Written, r.Skipped, r.Failed)
+	switch {
+	case r.IndexNote != "":
+		return line + "; " + r.IndexNote
+	case r.Written > 0 || r.Indexed > 0:
+		return line + fmt.Sprintf("; в поиске: %d", r.Indexed)
+	}
+	return line
 }
 
 // syncTicker refreshes the drive-backed collection when the switch is on: once shortly after the
@@ -375,7 +442,7 @@ func (a *app) syncTicker() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 			p, err := a.driveFor(a.sync.cfg.Provider)
 			if err == nil {
-				written, skipped, failed, serr := a.runSync(ctx, p, "",
+				rep, serr := a.runSync(ctx, p, "",
 					a.sync.cfg.Bucket, a.sync.cfg.Subfolder, a.sync.cfg.Folder)
 				a.sync.mu.Lock()
 				a.sync.cfg.LastRun = formatTime(time.Now())
@@ -383,7 +450,7 @@ func (a *app) syncTicker() {
 					a.sync.lastError = serr.Error()
 					a.sync.cfg.LastNote = "прервано: " + serr.Error()
 				} else {
-					a.sync.cfg.LastNote = SyncHint(written, skipped, failed)
+					a.sync.cfg.LastNote = SyncHint(rep)
 				}
 				_ = a.sync.save()
 				a.sync.mu.Unlock()

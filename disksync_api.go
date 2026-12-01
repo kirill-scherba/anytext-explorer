@@ -82,14 +82,14 @@ func (a *app) syncRun(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		written, skipped, failed, err := a.runSync(ctx, p, "", cfg.Bucket, cfg.Subfolder, folder)
+		rep, err := a.runSync(ctx, p, "", cfg.Bucket, cfg.Subfolder, folder)
 		st.mu.Lock()
 		st.cfg.LastRun = formatTime(time.Now())
 		if err != nil {
 			st.lastError = err.Error()
 			st.cfg.LastNote = "прервано: " + err.Error()
 		} else {
-			st.cfg.LastNote = SyncHint(written, skipped, failed)
+			st.cfg.LastNote = SyncHint(rep)
 		}
 		_ = st.save()
 		st.mu.Unlock()

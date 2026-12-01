@@ -1640,13 +1640,52 @@ $('sync-folder-root').addEventListener('click', () => {
 });
 
 // loadSync fills the block: what is chosen, what happened last time, whether a pass is running.
+// syncBusy locks the block while a pass runs: two passes at once write the same folder twice.
+function syncBusy(on) {
+  for (const id of ['sync-run', 'sync-clean', 'sync-folder-here', 'sync-folder-root', 'sync-on']) {
+    const el = $(id);
+    if (el) el.disabled = on;
+  }
+}
+
+// syncProgress is the line under the title while a pass runs: how many files are read, and when they
+// are all read, that the installation is now putting them into the search (01.12.2026).
+function syncProgress(s) {
+  if (!s.total) return 'идёт сбор: читаю список файлов…';
+  const done = s.done || 0;
+  const tail = done >= s.total ? ' · читаю в поиск' : '';
+  return 'идёт сбор: ' + done + ' из ' + s.total + tail;
+}
+
+// watchSync follows a pass to its end: one request every 1.5 s is cheaper than a person wondering
+// whether the button worked.
+let syncWatch = null;
+function watchSync() {
+  if (syncWatch) return;
+  syncBusy(true);
+  syncWatch = setInterval(async () => {
+    const s = await api('api/disksync').catch(() => null);
+    if (!s) return;
+    if (s.running) {
+      $('sync-line').textContent = syncProgress(s);
+      return;
+    }
+    clearInterval(syncWatch);
+    syncWatch = null;
+    syncBusy(false);
+    await loadSync(false);
+  }, 1500);
+}
+
 async function loadSync(fillInputs) {
   try {
     const s = await api('api/disksync');
     const line = s.configured
-      ? (s.running ? 'идёт сбор…' : (s.last_run ? 'последний сбор: ' + s.last_run : 'ещё не собирали'))
+      ? (s.running ? syncProgress(s) : (s.last_run ? 'последний сбор: ' + s.last_run : 'ещё не собирали'))
       : 'не настроено';
-    $('sync-line').textContent = line + (s.documents ? ' · документов: ' + s.documents : '');
+    $('sync-line').textContent = line + (!s.running && s.documents ? ' · документов: ' + s.documents : '');
+    // A pass started by the schedule, or by a click before the window was reloaded, is followed too.
+    if (s.running) watchSync();
     $('sync-note').textContent = s.last_note || s.last_error || '';
     if (fillInputs) {
       $('sync-bucket').value = s.bucket || '';
@@ -1696,26 +1735,27 @@ $('sync-save').addEventListener('click', async () => {
 });
 
 $('sync-run').addEventListener('click', async () => {
+  syncBusy(true);
+  $('sync-line').textContent = 'идёт сбор: читаю список файлов…';
+  $('sync-note').textContent = 'текст документов идёт в коллекцию, затем установка читает их в поиск';
   try {
     const r = await postJSON('api/disksync/run', {});
-    $('sync-note').textContent = r.note || 'собираю: текст документов идёт в коллекцию';
-    // The pass runs in the background: ask the status until it stops.
-    const timer = setInterval(async () => {
-      const s = await api('api/disksync').catch(() => null);
-      if (!s) return;
-      if (!s.running) {
-        clearInterval(timer);
-        await loadSync(false);
-      }
-    }, 3000);
+    if (r.error) {
+      $('sync-note').textContent = r.error;
+      syncBusy(false);
+      return;
+    }
+    watchSync();
   } catch (e) {
     $('sync-note').textContent = e.message || String(e);
+    syncBusy(false);
   }
 });
 
 $('sync-clean').addEventListener('click', async () => {
   if (!confirm('Удалить из коллекции всё, что собрано с диска? Оригиналы на диске останутся, а документы в коллекции — нет.')) return;
   $('sync-note').textContent = 'убираю…';
+  syncBusy(true);
   try {
     const r = await postJSON('api/disksync/clean', {});
     if (r.error) {
@@ -1727,6 +1767,8 @@ $('sync-clean').addEventListener('click', async () => {
     await loadState();
   } catch (e) {
     $('sync-note').textContent = e.message || String(e);
+  } finally {
+    syncBusy(false);
   }
 });
 
