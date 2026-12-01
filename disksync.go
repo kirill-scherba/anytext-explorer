@@ -538,6 +538,14 @@ func (a *app) cleanSync(ctx context.Context, token string) (removed int, failed 
 		}
 	}
 
+	// 3. The folder itself, when it is the module's own and stays empty: an empty "с диска" in the
+	// collection is a leftover, not a place a person put anything into. os.Remove refuses a folder
+	// that still has files, so a document kept there by hand keeps the folder alive.
+	folderGone := false
+	if folder != "" && folderHasNoFiles(folder) {
+		folderGone = os.Remove(folder) == nil
+	}
+
 	a.sync.mu.Lock()
 	if len(gone) >= len(a.sync.cfg.Files) {
 		a.sync.cfg.Files = map[string]syncFile{}
@@ -548,9 +556,22 @@ func (a *app) cleanSync(ctx context.Context, token string) (removed int, failed 
 			}
 		}
 	}
-	a.sync.cfg.LastNote = fmt.Sprintf("убрано с коллекции: %d, ошибок %d", removed, failed)
+	note := fmt.Sprintf("убрано с коллекции: %d, ошибок %d", removed, failed)
+	if folderGone {
+		note += ", папка «" + filepath.Base(folder) + "» убрана"
+	}
+	a.sync.cfg.LastNote = note
 	a.sync.cfg.LastRun = formatTime(time.Now())
 	_ = a.sync.save()
 	a.sync.mu.Unlock()
 	return removed, failed, nil
+}
+
+// folderHasNoFiles answers whether a folder is empty (or gone already).
+func folderHasNoFiles(path string) bool {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return false
+	}
+	return len(entries) == 0
 }
