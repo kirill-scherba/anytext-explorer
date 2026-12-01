@@ -1,0 +1,373 @@
+// Copyright 2026 Kirill Scherba. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// disksync.go — a collection whose files live on a drive.
+//
+// The search of an installation works over text, and the text of every document lives in its index.
+// So a drive becomes searchable without copying anything: the module walks the drive, takes the
+// **text** of every document and puts it into a folder of a chosen collection; the originals stay
+// where they are. Opening such a document shows its text and a link to the original on the drive.
+//
+// What is copied: the text, because that is what a search is made of. What is not copied: the files
+// themselves, their versions and their previews (30.11.2026).
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// syncConfig is what a person chose in the "drive as a collection" block.
+type syncConfig struct {
+	// Enabled turns the daily refresh on. A manual run works either way.
+	Enabled bool `json:"enabled"`
+	// Provider is the drive ("gdrive" today).
+	Provider string `json:"provider"`
+	// Folder is the drive folder to read; empty means the root of the drive.
+	Folder string `json:"folder"`
+	// Bucket is the collection of the installation that receives the text.
+	Bucket string `json:"bucket"`
+	// Subfolder is the folder inside that collection ("с диска" by default).
+	Subfolder string `json:"subfolder"`
+	// LastRun and LastNote say what happened last time, for the screen.
+	LastRun  string `json:"last_run,omitempty"`
+	LastNote string `json:"last_note,omitempty"`
+	// Files remembers what came from where, so a second pass does not upload what did not change.
+	Files map[string]syncFile `json:"files,omitempty"`
+}
+
+// syncFile is one document taken from the drive.
+type syncFile struct {
+	Name     string `json:"name"`
+	Modified string `json:"modified,omitempty"`
+	Chars    int    `json:"chars,omitempty"`
+}
+
+// syncState is the whole file on disk.
+type syncState struct {
+	mu   sync.Mutex
+	cfg  syncConfig
+	path string
+	// running answers whether a pass is in progress right now.
+	running bool
+	// lastError is the failure of the last pass, shown on the screen.
+	lastError string
+}
+
+// syncPath is where the choices live: next to the drive tokens, in the module's own folder.
+func syncPath() string { return filepath.Join(configDir(), "sync.json") }
+
+// loadSync reads the file; a missing or broken file means "not configured".
+func loadSync() *syncState {
+	st := &syncState{path: syncPath(), cfg: syncConfig{Provider: "gdrive", Subfolder: "с диска"}}
+	data, err := os.ReadFile(st.path)
+	if err != nil {
+		return st
+	}
+	if err := json.Unmarshal(data, &st.cfg); err != nil {
+		return st
+	}
+	if st.cfg.Provider == "" {
+		st.cfg.Provider = "gdrive"
+	}
+	if st.cfg.Subfolder == "" {
+		st.cfg.Subfolder = "с диска"
+	}
+	if st.cfg.Files == nil {
+		st.cfg.Files = map[string]syncFile{}
+	}
+	return st
+}
+
+// save writes the file; the caller holds the lock.
+func (st *syncState) save() error {
+	if err := os.MkdirAll(filepath.Dir(st.path), 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(st.cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := st.path + ".tmp"
+	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, st.path)
+}
+
+// SyncStatus is what the screen shows.
+type SyncStatus struct {
+	Configured bool         `json:"configured"`
+	Enabled    bool         `json:"enabled"`
+	Provider   string       `json:"provider,omitempty"`
+	Folder     string       `json:"folder,omitempty"`
+	Bucket     string       `json:"bucket,omitempty"`
+	Subfolder  string       `json:"subfolder,omitempty"`
+	LastRun    string       `json:"last_run,omitempty"`
+	LastNote   string       `json:"last_note,omitempty"`
+	LastError  string       `json:"last_error,omitempty"`
+	Running    bool         `json:"running"`
+	Documents  int          `json:"documents"`
+	Recent     []SyncRecent `json:"recent,omitempty"`
+}
+
+// SyncRecent is one document of the last pass.
+type SyncRecent struct {
+	Name  string `json:"name"`
+	Chars int    `json:"chars"`
+}
+
+// status answers the block on the screen.
+func (st *syncState) status() SyncStatus {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	out := SyncStatus{
+		Configured: st.cfg.Bucket != "",
+		Enabled:    st.cfg.Enabled,
+		Provider:   st.cfg.Provider,
+		Folder:     st.cfg.Folder,
+		Bucket:     st.cfg.Bucket,
+		Subfolder:  st.cfg.Subfolder,
+		LastRun:    st.cfg.LastRun,
+		LastNote:   st.cfg.LastNote,
+		LastError:  st.lastError,
+		Running:    st.running,
+		Documents:  len(st.cfg.Files),
+	}
+	names := make([]string, 0, len(st.cfg.Files))
+	for name := range st.cfg.Files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for i, name := range names {
+		if i >= 5 {
+			break
+		}
+		out.Recent = append(out.Recent, SyncRecent{Name: name, Chars: st.cfg.Files[name].Chars})
+	}
+	return out
+}
+
+// setConfig stores the choices of a person.
+func (st *syncState) setConfig(in syncConfig) error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if in.Provider == "" {
+		in.Provider = "gdrive"
+	}
+	if in.Subfolder == "" {
+		in.Subfolder = "с диска"
+	}
+	in.Files = st.cfg.Files
+	if in.Files == nil {
+		in.Files = map[string]syncFile{}
+	}
+	st.cfg = in
+	return st.save()
+}
+
+// run takes the text of every document of the drive into the collection. It answers the number of
+// documents written and skipped.
+func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, subfolder, folder string) (written, skipped, failed int, err error) {
+	entries, err := walkDrive(ctx, provider, folder, "")
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	for _, e := range entries {
+		if ctx.Err() != nil {
+			return written, skipped, failed, ctx.Err()
+		}
+		text, terr := a.driveText(ctx, provider, token, e)
+		if terr != nil {
+			failed++
+			continue
+		}
+		if strings.TrimSpace(text) == "" {
+			skipped++
+			continue
+		}
+		name := syncName(e)
+		a.sync.mu.Lock()
+		prev, seen := a.sync.cfg.Files[e.ID]
+		a.sync.mu.Unlock()
+		if seen && prev.Modified == e.Modified && prev.Name == name {
+			skipped++
+			continue
+		}
+		body := syncDocument(e, text)
+		if uerr := a.install.UploadTo(ctx, token, bucket, subfolder, name, strings.NewReader(body)); uerr != nil {
+			failed++
+			continue
+		}
+		a.sync.mu.Lock()
+		if a.sync.cfg.Files == nil {
+			a.sync.cfg.Files = map[string]syncFile{}
+		}
+		a.sync.cfg.Files[e.ID] = syncFile{Name: name, Modified: e.Modified, Chars: len([]rune(text))}
+		_ = a.sync.save()
+		a.sync.mu.Unlock()
+		written++
+	}
+	return written, skipped, failed, nil
+}
+
+// walkDrive lists the tree of a drive folder as entries of files with their path from the root.
+func walkDrive(ctx context.Context, p Provider, folder, prefix string) ([]Entry, error) {
+	children, err := p.List(ctx, folder)
+	if err != nil {
+		return nil, err
+	}
+	var out []Entry
+	for _, e := range children {
+		e.Path = strings.TrimPrefix(prefix+"/"+e.Name, "/")
+		if e.Dir {
+			sub, serr := walkDrive(ctx, p, e.ID, e.Path)
+			if serr != nil {
+				continue
+			}
+			out = append(out, sub...)
+			continue
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// syncName answers the file name inside the collection: the drive path, with slashes flattened and a
+// markdown extension, so two files of the same name in different folders do not collide.
+func syncName(e Entry) string {
+	path := strings.TrimSpace(e.Path)
+	if path == "" {
+		path = e.Name
+	}
+	path = strings.NewReplacer("/", " · ", "\\", " · ").Replace(path)
+	path = strings.TrimSuffix(path, filepath.Ext(path))
+	if len([]rune(path)) > 150 {
+		path = string([]rune(path)[:150])
+	}
+	return path + ".md"
+}
+
+// syncDocument is what lands in the collection: the text and where it came from.
+func syncDocument(e Entry, text string) string {
+	var b strings.Builder
+	b.WriteString("# " + e.Name + "\n\n")
+	b.WriteString("С диска: " + e.Path + "\n")
+	if e.Modified != "" {
+		b.WriteString("Изменён: " + e.Modified + "\n")
+	}
+	if e.Web != "" {
+		b.WriteString("Оригинал: " + e.Web + "\n")
+	}
+	b.WriteString("\n---\n\n")
+	b.WriteString(text)
+	b.WriteString("\n")
+	return b.String()
+}
+
+// driveText answers the text of one drive file: exported for a native document, read for a text
+// file, and extracted by the installation for everything else.
+func (a *app) driveText(ctx context.Context, p Provider, token string, e Entry) (string, error) {
+	if e.Native {
+		return p.Text(ctx, e.ID)
+	}
+	if textExtension(e.Name) {
+		rc, _, err := p.Open(ctx, e.ID)
+		if err != nil {
+			return "", err
+		}
+		defer rc.Close()
+		data, err := io.ReadAll(io.LimitReader(rc, 4<<20))
+		if err != nil {
+			return "", err
+		}
+		return string(data), nil
+	}
+	// Everything else — PDF, docx, xlsx — is extracted by the installation: it already knows these
+	// formats (pdfium, OCR, office), and the module has no business carrying a second parser. The
+	// file is written to a temporary folder and deleted at once; only the text travels further.
+	rc, _, err := p.Open(ctx, e.ID)
+	if err != nil {
+		return "", err
+	}
+	defer rc.Close()
+	tmp, err := os.CreateTemp("", "anytext-drive-*"+filepath.Ext(e.Name))
+	if err != nil {
+		return "", err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if _, err := io.Copy(tmp, io.LimitReader(rc, 256<<20)); err != nil {
+		_ = tmp.Close()
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", err
+	}
+	return a.install.ExtractFile(ctx, token, tmpName)
+}
+
+// textExtension tells the files that are text by themselves.
+func textExtension(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".yaml", ".yml", ".xml", ".html", ".htm":
+		return true
+	}
+	return false
+}
+
+// formatTime is the moment a pass happened, in the shape the screen shows.
+func formatTime(t time.Time) string { return t.Format("2006-01-02 15:04") }
+
+// SyncHint is one line for the journal.
+func SyncHint(written, skipped, failed int) string {
+	return fmt.Sprintf("с диска: записано %d, пропущено %d, ошибок %d", written, skipped, failed)
+}
+
+// syncTicker refreshes the drive-backed collection when the switch is on: once shortly after the
+// start (a restart must not lose a day) and then every six hours.
+func (a *app) syncTicker() {
+	const period = 6 * time.Hour
+	first := 2 * time.Minute
+	select {
+	case <-time.After(first):
+	case <-time.After(period):
+	}
+	for {
+		a.sync.mu.Lock()
+		on := a.sync.cfg.Enabled && a.sync.cfg.Bucket != ""
+		running := a.sync.running
+		a.sync.mu.Unlock()
+		if on && !running {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+			p, err := a.driveFor(a.sync.cfg.Provider)
+			if err == nil {
+				written, skipped, failed, serr := a.runSync(ctx, p, "",
+					a.sync.cfg.Bucket, a.sync.cfg.Subfolder, a.sync.cfg.Folder)
+				a.sync.mu.Lock()
+				a.sync.cfg.LastRun = formatTime(time.Now())
+				if serr != nil {
+					a.sync.lastError = serr.Error()
+					a.sync.cfg.LastNote = "прервано: " + serr.Error()
+				} else {
+					a.sync.cfg.LastNote = SyncHint(written, skipped, failed)
+				}
+				_ = a.sync.save()
+				a.sync.mu.Unlock()
+				log.Printf("с диска: %s", a.sync.cfg.LastNote)
+			}
+			cancel()
+		}
+		time.Sleep(period)
+	}
+}

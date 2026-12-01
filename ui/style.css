@@ -458,3 +458,12 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   flex: 1 1 320px; min-width: 240px; background: var(--bg-soft); color: var(--text);
   border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px;
 }
+
+/* The drive as a collection: a small block under the drive tree, because it is a setting, not the
+   main subject of the screen. */
+.syncbox { margin: 18px 0 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.syncbox-head { display: flex; align-items: baseline; gap: 8px; }
+.syncbox-head .muted { font-size: 12px; }
+.syncbox-hint { font-size: 12px; margin: 4px 0 8px; }
+.syncbox .row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+.syncbox .small { font-size: 12px; }

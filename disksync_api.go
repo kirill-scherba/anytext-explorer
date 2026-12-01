@@ -1,0 +1,93 @@
+// Copyright 2026 Kirill Scherba. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// disksync_api.go — the screen's side of "the drive as a collection".
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
+)
+
+// syncStatus answers the block: what is chosen, what happened last time, whether a pass is running.
+func (a *app) syncStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.sync.status())
+}
+
+// syncSettings stores the choices: which drive, which folder, which collection.
+func (a *app) syncSettings(w http.ResponseWriter, r *http.Request) {
+	var in syncConfig
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "не разобрать запрос: " + err.Error()})
+		return
+	}
+	if err := a.sync.setConfig(in); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, a.sync.status())
+}
+
+// syncRun does one pass now. The pass can take minutes (a drive of a thousand documents), so it runs
+// in the background and the screen asks the status: a request that hangs for minutes is a request
+// nobody trusts.
+func (a *app) syncRun(w http.ResponseWriter, r *http.Request) {
+	st := a.sync
+	st.mu.Lock()
+	if st.running {
+		st.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{"running": true, "note": "уже идёт"})
+		return
+	}
+	cfg := st.cfg
+	st.running = true
+	st.lastError = ""
+	st.mu.Unlock()
+
+	go func() {
+		defer func() {
+			st.mu.Lock()
+			st.running = false
+			st.mu.Unlock()
+		}()
+		p, perr := a.driveFor(cfg.Provider)
+		if perr != nil {
+			st.mu.Lock()
+			st.lastError = perr.Error()
+			st.cfg.LastRun = formatTime(time.Now())
+			st.cfg.LastNote = "диск не подключён"
+			_ = st.save()
+			st.mu.Unlock()
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		defer cancel()
+		written, skipped, failed, err := a.runSync(ctx, p, "", cfg.Bucket, cfg.Subfolder, cfg.Folder)
+		st.mu.Lock()
+		st.cfg.LastRun = formatTime(time.Now())
+		if err != nil {
+			st.lastError = err.Error()
+			st.cfg.LastNote = "прервано: " + err.Error()
+		} else {
+			st.cfg.LastNote = SyncHint(written, skipped, failed)
+		}
+		_ = st.save()
+		st.mu.Unlock()
+	}()
+
+	writeJSON(w, http.StatusOK, map[string]any{"running": true})
+}
+
+// driveFor answers the provider with its token: the same door the Drives section uses.
+func (a *app) driveFor(id string) (Provider, error) {
+	p := a.disks.provider(id)
+	account, err := p.Account(context.Background())
+	if err != nil || account == "" {
+		return nil, fmt.Errorf("диск не подключён")
+	}
+	return p, nil
+}

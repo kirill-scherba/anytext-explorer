@@ -101,6 +101,31 @@
       <div class="drive-head" id="drive-head"></div>
       <div class="drive-crumbs" id="drive-crumbs"></div>
       <div class="drive-list" id="drive-list"></div>
+
+      <!-- The drive as a collection: the text of every document goes into a collection, the files
+           stay on the drive. This is what makes a drive searchable without copying anything. -->
+      <div class="syncbox" id="syncbox">
+        <div class="syncbox-head">
+          <b>Диск как коллекция</b>
+          <span class="muted" id="sync-line">проверяю…</span>
+        </div>
+        <p class="muted syncbox-hint">
+          Текст документов с диска попадает в коллекцию установки — искать можно по словам, оригиналы
+          остаются на диске. Повторный проход не дублирует то, что не менялось.
+        </p>
+        <div class="row">
+          <input id="sync-bucket" list="sync-buckets" placeholder="коллекция установки" style="min-width:200px" />
+          <datalist id="sync-buckets"></datalist>
+          <input id="sync-subfolder" placeholder="папка в коллекции" style="width:160px" />
+          <input id="sync-folder" placeholder="папка на диске (пусто — корень)" style="min-width:200px" />
+        </div>
+        <div class="row">
+          <label class="muted small"><input type="checkbox" id="sync-on" /> обновлять само</label>
+          <button class="btn" id="sync-save">Сохранить</button>
+          <button class="btn accent" id="sync-run">Собрать с диска</button>
+          <span class="muted" id="sync-note"></span>
+        </div>
+      </div>
     </section>
   </main>
 

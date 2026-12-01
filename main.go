@@ -28,7 +28,7 @@ import (
 )
 
 // version is the module's own version.
-const version = "0.3.1"
+const version = "0.4.0"
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:7870", "address to listen on (loopback only)")
@@ -49,7 +49,7 @@ func main() {
 		base = "http://127.0.0.1:7787"
 	}
 
-	a := &app{install: newInstall(base), disks: newDisks(configDir())}
+	a := &app{install: newInstall(base), disks: newDisks(configDir()), sync: loadSync()}
 	log.Printf("anytext-explorer %s: %s, installation %s, drives %s", version, *addr, base, configDir())
 
 	srv := &http.Server{
@@ -57,5 +57,9 @@ func main() {
 		Handler:           a.routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	// The daily refresh of a drive-backed collection: the text of new and changed documents goes into
+	// the collection by itself, so a person does not have to press a button to keep the search honest.
+	go a.syncTicker()
+
 	log.Fatal(srv.ListenAndServe())
 }

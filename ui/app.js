@@ -1348,7 +1348,11 @@ function setMode(mode) {
     const target = drives ? '#drives' : '#collections'
     if (location.hash !== target) history.replaceState(null, '', target)
   } catch (e) { /* an older browser: the section still switches */ }
-  if (drives) loadDrives()
+  if (drives) {
+    loadDrives()
+    loadSync(true)
+    fillBuckets()
+  }
 }
 
 async function loadDrives() {
@@ -1603,8 +1607,95 @@ document.querySelectorAll('#mode button').forEach((b) => {
 if (location.hash === '#drives') setMode('drives')
 
 // The last line of the file: nothing else waits for it.
+loadSync(true)
 translateStatic()
 
 startOptions()
 
 loadState()
+
+
+// --- the drive as a collection ----------------------------------------------------------------
+
+// loadSync fills the block: what is chosen, what happened last time, whether a pass is running.
+async function loadSync(fillInputs) {
+  try {
+    const s = await api('api/disksync');
+    const line = s.configured
+      ? (s.running ? 'идёт сбор…' : (s.last_run ? 'последний сбор: ' + s.last_run : 'ещё не собирали'))
+      : 'не настроено';
+    $('sync-line').textContent = line + (s.documents ? ' · документов: ' + s.documents : '');
+    $('sync-note').textContent = s.last_note || s.last_error || '';
+    if (fillInputs) {
+      $('sync-bucket').value = s.bucket || '';
+      $('sync-subfolder').value = s.subfolder || 'с диска';
+      $('sync-folder').value = s.folder || '';
+      $('sync-on').checked = !!s.enabled;
+    }
+  } catch (e) {
+    $('sync-line').textContent = 'состояние не прочитано: ' + (e.message || e);
+  }
+}
+
+// fillBuckets offers the collections of the installation in the datalist.
+function fillBuckets() {
+  const list = $('sync-buckets');
+  list.innerHTML = '';
+  for (const c of state.collections || []) {
+    const o = document.createElement('option');
+    o.value = c.id;
+    o.label = c.name || c.id;
+    list.appendChild(o);
+  }
+}
+
+$('sync-save').addEventListener('click', async () => {
+  const bucket = $('sync-bucket').value.trim();
+  if (!bucket) {
+    $('sync-note').textContent = 'укажите коллекцию установки';
+    return;
+  }
+  try {
+    await postJSON('api/disksync', {
+      enabled: $('sync-on').checked,
+      provider: 'gdrive',
+      bucket,
+      subfolder: $('sync-subfolder').value.trim() || 'с диска',
+      folder: $('sync-folder').value.trim(),
+    });
+    $('sync-note').textContent = 'сохранено';
+    await loadSync(false);
+  } catch (e) {
+    $('sync-note').textContent = e.message || String(e);
+  }
+});
+
+$('sync-run').addEventListener('click', async () => {
+  try {
+    const r = await postJSON('api/disksync/run', {});
+    $('sync-note').textContent = r.note || 'собираю: текст документов идёт в коллекцию';
+    // The pass runs in the background: ask the status until it stops.
+    const timer = setInterval(async () => {
+      const s = await api('api/disksync').catch(() => null);
+      if (!s) return;
+      if (!s.running) {
+        clearInterval(timer);
+        await loadSync(false);
+      }
+    }, 3000);
+  } catch (e) {
+    $('sync-note').textContent = e.message || String(e);
+  }
+});
+
+// postJSON is the module's own POST: api() answers with the parsed body of any method.
+async function postJSON(path, body) {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}

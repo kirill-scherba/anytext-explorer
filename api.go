@@ -23,6 +23,8 @@ type app struct {
 	permits permits
 	// disks is the section "Drives": the person's own Google Drive, and later other drives.
 	disks *disks
+	// sync is "the drive as a collection": where the text of the drive documents goes.
+	sync *syncState
 }
 
 // routes is the whole API of the screen. Paths are relative to the module: the installation mounts it
@@ -41,6 +43,11 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /api/disks/raw", a.disksRaw)
 	mux.HandleFunc("GET /api/disks/text", a.disksText)
 	mux.HandleFunc("POST /api/disks/save", a.disksSave)
+	// The drive as a collection: the text of every document goes into a folder of a collection, the
+	// files themselves stay on the drive.
+	mux.HandleFunc("GET /api/disksync", a.syncStatus)
+	mux.HandleFunc("POST /api/disksync", a.syncSettings)
+	mux.HandleFunc("POST /api/disksync/run", a.syncRun)
 	mux.HandleFunc("GET /api/files", a.files)
 	mux.HandleFunc("GET /api/text", a.text)
 	mux.HandleFunc("GET /api/signed", a.signed)

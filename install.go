@@ -240,11 +240,19 @@ func (in *Install) File(ctx context.Context, token, bucket, doc string) (io.Read
 // where the collection expects it and not where this program guesses. The body is streamed: a file of
 // two hundred megabytes must not be kept in memory twice.
 func (in *Install) Upload(ctx context.Context, token, bucket, name string, data io.Reader) error {
+	return in.UploadTo(ctx, token, bucket, "", name, data)
+}
+
+// UploadTo puts a file into a folder of a collection: the same endpoint, with the folder named.
+func (in *Install) UploadTo(ctx context.Context, token, bucket, folder, name string, data io.Reader) error {
 	pr, pw := io.Pipe()
 	mw := multipart.NewWriter(pw)
 	go func() {
 		defer pw.Close()
 		_ = mw.WriteField("bucket", bucket)
+		if folder != "" {
+			_ = mw.WriteField("folder", folder)
+		}
 		part, err := mw.CreateFormFile("file", name)
 		if err != nil {
 			_ = pw.CloseWithError(err)
@@ -390,4 +398,29 @@ func snippet(raw []byte) string {
 		return "пустой ответ"
 	}
 	return s
+}
+
+// ExtractFile asks the installation for the text of one file: the same extractor the scan uses
+// (pdfium, OCR, office formats). The file is not added to any collection - only its text comes back.
+func (in *Install) ExtractFile(ctx context.Context, token, path string) (string, error) {
+	var out struct {
+		Pages []struct {
+			Text  string `json:"text"`
+			Error string `json:"error"`
+		} `json:"pages"`
+	}
+	if err := in.command(ctx, token, "file.extract", map[string]any{"file_path": path}, &out); err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, p := range out.Pages {
+		if p.Error != "" || strings.TrimSpace(p.Text) == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(p.Text)
+	}
+	return b.String(), nil
 }
