@@ -282,7 +282,9 @@ func syncDocument(e Entry, text string) string {
 // driveText answers the text of one drive file: exported for a native document, read for a text
 // file, and extracted by the installation for everything else.
 func (a *app) driveText(ctx context.Context, p Provider, token string, e Entry) (string, error) {
-	if e.Native {
+	// A Google Doc, Sheet or Slide is exported to text by the provider; the drive stores no bytes of
+	// it, so there is nothing to download (Entry.ExportAs says which export it offers).
+	if e.ExportAs != "" {
 		return p.Text(ctx, e.ID)
 	}
 	if textExtension(e.Name) {
@@ -305,7 +307,7 @@ func (a *app) driveText(ctx context.Context, p Provider, token string, e Entry) 
 		return "", err
 	}
 	defer rc.Close()
-	tmp, err := os.CreateTemp("", "anytext-drive-*"+filepath.Ext(e.Name))
+	tmp, err := os.CreateTemp("", "anytext-drive-*"+extractExtension(e))
 	if err != nil {
 		return "", err
 	}
@@ -402,4 +404,25 @@ func resolveDriveFolder(ctx context.Context, p Provider, name string) (string, e
 		}
 	}
 	return "", fmt.Errorf("папка «%s» не найдена на диске", name)
+}
+
+// extractExtension answers the extension the extractor needs: the file's own, or one taken from the
+// content type when the drive does not give a name with one (a scanned PDF called "Акт").
+func extractExtension(e Entry) string {
+	if ext := filepath.Ext(e.Name); ext != "" {
+		return ext
+	}
+	switch e.Mime {
+	case "application/pdf":
+		return ".pdf"
+	case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+		return ".docx"
+	case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+		return ".xlsx"
+	case "image/jpeg":
+		return ".jpg"
+	case "image/png":
+		return ".png"
+	}
+	return ""
 }
