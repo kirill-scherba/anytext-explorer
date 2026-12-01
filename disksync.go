@@ -151,16 +151,17 @@ func (st *syncState) status() SyncStatus {
 		Running:    st.running,
 		Documents:  len(st.cfg.Files),
 	}
-	names := make([]string, 0, len(st.cfg.Files))
-	for name := range st.cfg.Files {
-		names = append(names, name)
+	// The map is keyed by the drive id; a person reads names, so the list is sorted by name.
+	list := make([]syncFile, 0, len(st.cfg.Files))
+	for _, f := range st.cfg.Files {
+		list = append(list, f)
 	}
-	sort.Strings(names)
-	for i, name := range names {
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	for i, f := range list {
 		if i >= 5 {
 			break
 		}
-		out.Recent = append(out.Recent, SyncRecent{Name: name, Chars: st.cfg.Files[name].Chars})
+		out.Recent = append(out.Recent, SyncRecent{Name: f.Name, Chars: f.Chars})
 	}
 	return out
 }
@@ -189,7 +190,7 @@ func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, sub
 	// The place inside the collection: a folder of the collection, created on the first pass. The
 	// installation refuses to write into a folder that is not part of the collection, and it is right
 	// to: a module must ask, not invent a place (01.12.2026).
-	target, terr := a.syncFolder(ctx, token, bucket, subfolder)
+	target, terr := a.syncFolder(ctx, token, bucket, subfolder, true)
 	if terr != nil {
 		return 0, 0, 0, terr
 	}
@@ -219,10 +220,15 @@ func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, sub
 			continue
 		}
 		body := syncDocument(e, text)
-		key, uerr := a.install.UploadTo(ctx, token, bucket, target, name, strings.NewReader(body))
+		path, uerr := a.install.UploadTo(ctx, token, bucket, target, name, strings.NewReader(body))
 		if uerr != nil {
 			failed++
 			continue
+		}
+		// The upload answers a file system path; the key has to be asked for separately.
+		key, kerr := a.install.DocKey(ctx, token, bucket, path)
+		if kerr != nil {
+			key = ""
 		}
 		a.sync.mu.Lock()
 		if a.sync.cfg.Files == nil {
@@ -440,7 +446,7 @@ func extractExtension(e Entry) string {
 
 // syncFolder answers the folder inside the collection the text goes into, creating it when it is not
 // there yet. An empty name means the collection's own default folder.
-func (a *app) syncFolder(ctx context.Context, token, bucket, name string) (string, error) {
+func (a *app) syncFolder(ctx context.Context, token, bucket, name string, create bool) (string, error) {
 	folders, err := a.install.Folders(ctx, token, bucket)
 	if err != nil {
 		return "", err
@@ -456,6 +462,9 @@ func (a *app) syncFolder(ctx context.Context, token, bucket, name string) (strin
 		if strings.EqualFold(filepath.Base(f), name) {
 			return f, nil
 		}
+	}
+	if !create {
+		return "", nil
 	}
 	path, err := a.install.Mkdir(ctx, token, bucket, "", name)
 	if err != nil {
@@ -491,7 +500,7 @@ func (a *app) cleanSync(ctx context.Context, token string) (removed int, failed 
 	if cfg.Bucket == "" {
 		return 0, 0, fmt.Errorf("коллекция не выбрана")
 	}
-	folder, ferr := a.syncFolder(ctx, token, cfg.Bucket, cfg.Subfolder)
+	folder, ferr := a.syncFolder(ctx, token, cfg.Bucket, cfg.Subfolder, false)
 	if ferr != nil {
 		return 0, 0, ferr
 	}
@@ -509,8 +518,7 @@ func (a *app) cleanSync(ctx context.Context, token string) (removed int, failed 
 			continue // not found by name: the folder pass below may still have it
 		}
 		if derr := a.install.DeleteDoc(ctx, token, cfg.Bucket, doc, true); derr != nil {
-			failed++
-			continue
+			continue // best effort: the folder pass below will try the same document by name
 		}
 		gone[f.Name] = true
 		removed++
@@ -546,14 +554,23 @@ func (a *app) cleanSync(ctx context.Context, token string) (removed int, failed 
 		folderGone = os.Remove(folder) == nil
 	}
 
+	// 4. The manifest keeps only documents that are really in the collection: an entry whose document is
+	// gone - deleted by hand, or written before keys were kept - is not a collected document, and the
+	// block must not count it (01.12.2026).
+	stale := map[string]bool{}
+	for _, f := range files {
+		if gone[f.Name] {
+			continue
+		}
+		if _, kerr := a.install.FindDoc(ctx, token, cfg.Bucket, folder, f.Name); kerr != nil {
+			stale[f.Name] = true
+		}
+	}
+
 	a.sync.mu.Lock()
-	if len(gone) >= len(a.sync.cfg.Files) {
-		a.sync.cfg.Files = map[string]syncFile{}
-	} else if len(gone) > 0 {
-		for id, f := range a.sync.cfg.Files {
-			if gone[f.Name] {
-				delete(a.sync.cfg.Files, id)
-			}
+	for id, f := range a.sync.cfg.Files {
+		if gone[f.Name] || stale[f.Name] {
+			delete(a.sync.cfg.Files, id)
 		}
 	}
 	note := fmt.Sprintf("убрано с коллекции: %d, ошибок %d", removed, failed)

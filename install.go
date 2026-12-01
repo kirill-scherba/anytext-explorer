@@ -527,3 +527,38 @@ func foldername(path string) string {
 	}
 	return path
 }
+
+// BucketFolders answers the folders a collection points at, as the installation has them.
+func (in *Install) BucketFolders(ctx context.Context, token, bucket string) ([]string, error) {
+	var all []struct {
+		ID      string   `json:"id"`
+		Folders []string `json:"folders"`
+	}
+	if err := in.command(ctx, token, "bucket.list", map[string]any{}, &all); err != nil {
+		return nil, err
+	}
+	for _, b := range all {
+		if b.ID == bucket {
+			return b.Folders, nil
+		}
+	}
+	return nil, fmt.Errorf("коллекция «%s» не найдена", bucket)
+}
+
+// DocKey answers the key of a file that lies in a collection: "<collection>/<folder name>/<path inside
+// that folder>". That is the form doc.delete wants - the upload answers a file system path, and a path
+// in the place of a key deletes nothing (server/docinfo.go, docPath, builds the same prefix).
+func (in *Install) DocKey(ctx context.Context, token, bucket, path string) (string, error) {
+	folders, err := in.BucketFolders(ctx, token, bucket)
+	if err != nil {
+		return "", err
+	}
+	for _, root := range folders {
+		rel, rerr := filepath.Rel(root, path)
+		if rerr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		return bucket + "/" + filepath.Base(root) + "/" + filepath.ToSlash(rel), nil
+	}
+	return "", fmt.Errorf("файл %s не лежит в коллекции «%s»", path, bucket)
+}

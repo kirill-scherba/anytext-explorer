@@ -138,3 +138,17 @@ func TestFoldername(t *testing.T) {
 		}
 	}
 }
+
+// TestDocKey: doc.delete wants the collection, the folder of the collection and the path inside it -
+// the file system path the upload answers deletes nothing.
+func TestDocKey(t *testing.T) {
+	app, done := newTestApp(t)
+	defer done()
+	key, err := app.install.DocKey(context.Background(), "", "docs", "/data/docs/\u0441 \u0434\u0438\u0441\u043a\u0430/\u0410\u043a\u0442.md")
+	if err != nil || key != "docs/docs/\u0441 \u0434\u0438\u0441\u043a\u0430/\u0410\u043a\u0442.md" {
+		t.Fatalf("key=%q err=%v", key, err)
+	}
+	if _, err := app.install.DocKey(context.Background(), "", "docs", "/elsewhere/\u0444\u0430\u0439\u043b.md"); err == nil {
+		t.Fatal("\u0444\u0430\u0439\u043b \u0432\u043d\u0435 \u043a\u043e\u043b\u043b\u0435\u043a\u0446\u0438\u0438 \u043f\u043e\u043b\u0443\u0447\u0438\u043b \u043a\u043b\u044e\u0447")
+	}
+}
