@@ -14,6 +14,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -469,4 +470,28 @@ func (in *Install) DeleteDoc(ctx context.Context, token, bucket, doc string, del
 	return in.command(ctx, token, "doc.delete", map[string]any{
 		"bucket": bucket, "doc": doc, "delete_file": deleteFile,
 	}, nil)
+}
+
+// FindDoc answers the key of a document by its folder and name: needed when the manifest was written
+// before keys were kept, and wanted when a person moved a file and the key changed.
+func (in *Install) FindDoc(ctx context.Context, token, bucket, folder, name string) (string, error) {
+	var out struct {
+		Documents []struct {
+			Key    string `json:"key"`
+			Name   string `json:"name"`
+			Folder string `json:"folder"`
+		} `json:"documents"`
+	}
+	if err := in.command(ctx, token, "doc.list", map[string]any{
+		"bucket": bucket, "query": name, "limit": 50,
+	}, &out); err != nil {
+		return "", err
+	}
+	want := filepath.Base(folder)
+	for _, d := range out.Documents {
+		if d.Name == name && (folder == "" || filepath.Base(d.Folder) == want || d.Folder == want) {
+			return d.Key, nil
+		}
+	}
+	return "", fmt.Errorf("документ «%s» не найден в коллекции", name)
 }

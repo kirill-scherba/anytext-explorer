@@ -501,10 +501,14 @@ func (a *app) cleanSync(ctx context.Context, token string) (removed int, failed 
 		// nothing, because "с диска/Акт.md" is a path the installation does not know).
 		doc := f.Key
 		if doc == "" {
-			doc = f.Name
-			if folder != "" {
-				doc = filepath.Base(folder) + "/" + f.Name
+			// A manifest from before keys were kept: ask the collection what the document is called.
+			if key, kerr := a.install.FindDoc(ctx, token, cfg.Bucket, folder, f.Name); kerr == nil {
+				doc = key
 			}
+		}
+		if doc == "" {
+			failed++
+			continue
 		}
 		if derr := a.install.DeleteDoc(ctx, token, cfg.Bucket, doc, true); derr != nil {
 			failed++
