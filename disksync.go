@@ -50,7 +50,10 @@ type syncConfig struct {
 
 // syncFile is one document taken from the drive.
 type syncFile struct {
-	Name     string `json:"name"`
+	Name string `json:"name"`
+	// Key is the document key the installation gave the file ("todo/todo/с диска/Акт.md"): the only
+	// thing doc.delete accepts without guessing how a collection names its folders.
+	Key      string `json:"key,omitempty"`
 	Modified string `json:"modified,omitempty"`
 	Chars    int    `json:"chars,omitempty"`
 }
@@ -216,7 +219,8 @@ func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, sub
 			continue
 		}
 		body := syncDocument(e, text)
-		if uerr := a.install.UploadTo(ctx, token, bucket, target, name, strings.NewReader(body)); uerr != nil {
+		key, uerr := a.install.UploadTo(ctx, token, bucket, target, name, strings.NewReader(body))
+		if uerr != nil {
 			failed++
 			continue
 		}
@@ -224,7 +228,7 @@ func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, sub
 		if a.sync.cfg.Files == nil {
 			a.sync.cfg.Files = map[string]syncFile{}
 		}
-		a.sync.cfg.Files[e.ID] = syncFile{Name: name, Modified: e.Modified, Chars: len([]rune(text))}
+		a.sync.cfg.Files[e.ID] = syncFile{Name: name, Key: key, Modified: e.Modified, Chars: len([]rune(text))}
 		_ = a.sync.save()
 		a.sync.mu.Unlock()
 		written++
@@ -492,9 +496,15 @@ func (a *app) cleanSync(ctx context.Context, token string) (removed int, failed 
 		return 0, 0, ferr
 	}
 	for _, f := range files {
-		doc := f.Name
-		if folder != "" {
-			doc = filepath.Base(folder) + "/" + f.Name
+		// The key the installation gave the file is what deletes it; an old entry without one falls
+		// back to the folder's own name inside the collection (01.12.2026 - the first clean removed
+		// nothing, because "с диска/Акт.md" is a path the installation does not know).
+		doc := f.Key
+		if doc == "" {
+			doc = f.Name
+			if folder != "" {
+				doc = filepath.Base(folder) + "/" + f.Name
+			}
 		}
 		if derr := a.install.DeleteDoc(ctx, token, cfg.Bucket, doc, true); derr != nil {
 			failed++

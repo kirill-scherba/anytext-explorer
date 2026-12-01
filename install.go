@@ -240,11 +240,13 @@ func (in *Install) File(ctx context.Context, token, bucket, doc string) (io.Read
 // where the collection expects it and not where this program guesses. The body is streamed: a file of
 // two hundred megabytes must not be kept in memory twice.
 func (in *Install) Upload(ctx context.Context, token, bucket, name string, data io.Reader) error {
-	return in.UploadTo(ctx, token, bucket, "", name, data)
+	_, err := in.UploadTo(ctx, token, bucket, "", name, data)
+	return err
 }
 
 // UploadTo puts a file into a folder of a collection: the same endpoint, with the folder named.
-func (in *Install) UploadTo(ctx context.Context, token, bucket, folder, name string, data io.Reader) error {
+// UploadTo answers the path the installation gave the file (what doc.delete wants as the key).
+func (in *Install) UploadTo(ctx context.Context, token, bucket, folder, name string, data io.Reader) (string, error) {
 	pr, pw := io.Pipe()
 	mw := multipart.NewWriter(pw)
 	go func() {
@@ -266,7 +268,7 @@ func (in *Install) UploadTo(ctx context.Context, token, bucket, folder, name str
 	}()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, in.base+"/api/upload", pr)
 	if err != nil {
-		return err
+		return "", err
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	if token != "" {
@@ -274,21 +276,28 @@ func (in *Install) UploadTo(ctx context.Context, token, bucket, folder, name str
 	}
 	resp, err := in.client.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	var answer struct {
 		Error string `json:"error"`
+		Saved []struct {
+			Path string `json:"path"`
+			Name string `json:"name"`
+		} `json:"saved"`
 	}
 	_ = json.Unmarshal(raw, &answer)
 	if answer.Error != "" {
-		return errors.New(answer.Error)
+		return "", errors.New(answer.Error)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("upload: %s", snippet(raw))
+		return "", fmt.Errorf("upload: %s", snippet(raw))
 	}
-	return nil
+	if len(answer.Saved) > 0 {
+		return answer.Saved[0].Path, nil
+	}
+	return "", nil
 }
 
 // Move renames or moves the file of one document. An empty folder means the same folder, an empty
