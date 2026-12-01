@@ -424,3 +424,33 @@ func (in *Install) ExtractFile(ctx context.Context, token, path string) (string,
 	}
 	return b.String(), nil
 }
+
+// Folders answers the folders of a collection a file may be written to.
+func (in *Install) Folders(ctx context.Context, token, bucket string) ([]string, error) {
+	var out struct {
+		Folders []string `json:"folders"`
+	}
+	if err := in.command(ctx, token, "upload.targets", map[string]any{"bucket": bucket}, &out); err != nil {
+		return nil, err
+	}
+	return out.Folders, nil
+}
+
+// Mkdir creates a folder inside a collection and answers its path. A folder that already exists is
+// not an error here: the caller asks every pass, and the second pass must not fail.
+func (in *Install) Mkdir(ctx context.Context, token, bucket, parent, name string) (string, error) {
+	var out struct {
+		Path string `json:"path"`
+	}
+	err := in.command(ctx, token, "folder.mkdir", map[string]any{
+		"bucket": bucket, "parent": parent, "name": name,
+	}, &out)
+	if err != nil {
+		// "already exists" and "папка ... уже есть" are the same thing for the caller.
+		if strings.Contains(strings.ToLower(err.Error()), "существует") || strings.Contains(strings.ToLower(err.Error()), "уже есть") {
+			return "", nil
+		}
+		return "", err
+	}
+	return out.Path, nil
+}

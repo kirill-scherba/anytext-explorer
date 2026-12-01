@@ -183,6 +183,13 @@ func (st *syncState) setConfig(in syncConfig) error {
 // run takes the text of every document of the drive into the collection. It answers the number of
 // documents written and skipped.
 func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, subfolder, folder string) (written, skipped, failed int, err error) {
+	// The place inside the collection: a folder of the collection, created on the first pass. The
+	// installation refuses to write into a folder that is not part of the collection, and it is right
+	// to: a module must ask, not invent a place (01.12.2026).
+	target, terr := a.syncFolder(ctx, token, bucket, subfolder)
+	if terr != nil {
+		return 0, 0, 0, terr
+	}
 	entries, err := walkDrive(ctx, provider, folder, "")
 	if err != nil {
 		return 0, 0, 0, err
@@ -209,7 +216,7 @@ func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, sub
 			continue
 		}
 		body := syncDocument(e, text)
-		if uerr := a.install.UploadTo(ctx, token, bucket, subfolder, name, strings.NewReader(body)); uerr != nil {
+		if uerr := a.install.UploadTo(ctx, token, bucket, target, name, strings.NewReader(body)); uerr != nil {
 			failed++
 			continue
 		}
@@ -425,4 +432,43 @@ func extractExtension(e Entry) string {
 		return ".png"
 	}
 	return ""
+}
+
+// syncFolder answers the folder inside the collection the text goes into, creating it when it is not
+// there yet. An empty name means the collection's own default folder.
+func (a *app) syncFolder(ctx context.Context, token, bucket, name string) (string, error) {
+	folders, err := a.install.Folders(ctx, token, bucket)
+	if err != nil {
+		return "", err
+	}
+	if len(folders) == 0 {
+		return "", fmt.Errorf("у коллекции «%s» нет папок, куда можно писать", bucket)
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", nil
+	}
+	for _, f := range folders {
+		if strings.EqualFold(filepath.Base(f), name) {
+			return f, nil
+		}
+	}
+	path, err := a.install.Mkdir(ctx, token, bucket, "", name)
+	if err != nil {
+		return "", err
+	}
+	if path != "" {
+		return path, nil
+	}
+	// Created by somebody else between the two calls: ask once more.
+	folders, err = a.install.Folders(ctx, token, bucket)
+	if err != nil {
+		return "", err
+	}
+	for _, f := range folders {
+		if strings.EqualFold(filepath.Base(f), name) {
+			return f, nil
+		}
+	}
+	return "", fmt.Errorf("папка «%s» не появилась в коллекции", name)
 }
