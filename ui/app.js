@@ -1674,6 +1674,10 @@ function watchSync() {
     syncWatch = null;
     syncBusy(false);
     await loadSync(false);
+    // The collection has new documents, and the left column counts them by folder: a folder that
+    // appeared during the pass is invisible until the list is read again, and a person should not have
+    // to click the collection to see what the pass brought (01.12.2026).
+    await reload();
   }, 1500);
 }
 
@@ -1764,6 +1768,7 @@ $('sync-clean').addEventListener('click', async () => {
     }
     $('sync-note').textContent = 'убрано: ' + r.removed + (r.failed ? ', ошибок: ' + r.failed : '');
     await loadSync(false);
+    await reload();
     await loadState();
   } catch (e) {
     $('sync-note').textContent = e.message || String(e);
