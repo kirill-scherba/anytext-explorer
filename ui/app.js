@@ -1713,6 +1713,23 @@ $('sync-run').addEventListener('click', async () => {
   }
 });
 
+$('sync-clean').addEventListener('click', async () => {
+  if (!confirm('Удалить из коллекции всё, что собрано с диска? Оригиналы на диске останутся, а документы в коллекции — нет.')) return;
+  $('sync-note').textContent = 'убираю…';
+  try {
+    const r = await postJSON('api/disksync/clean', {});
+    if (r.error) {
+      $('sync-note').textContent = r.error;
+      return;
+    }
+    $('sync-note').textContent = 'убрано: ' + r.removed + (r.failed ? ', ошибок: ' + r.failed : '');
+    await loadSync(false);
+    await loadState();
+  } catch (e) {
+    $('sync-note').textContent = e.message || String(e);
+  }
+});
+
 // postJSON is the module's own POST: api() answers with the parsed body of any method.
 async function postJSON(path, body) {
   const res = await fetch(path, {

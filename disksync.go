@@ -472,3 +472,41 @@ func (a *app) syncFolder(ctx context.Context, token, bucket, name string) (strin
 	}
 	return "", fmt.Errorf("папка «%s» не появилась в коллекции", name)
 }
+
+// cleanSync takes back what the module brought: every document named in the manifest is removed from
+// the collection, file and all, and the manifest is emptied. Documents a person edited by hand are
+// removed too — they are copies of a drive file, and the drive keeps the original.
+func (a *app) cleanSync(ctx context.Context, token string) (removed int, failed int, err error) {
+	a.sync.mu.Lock()
+	cfg := a.sync.cfg
+	files := make([]syncFile, 0, len(a.sync.cfg.Files))
+	for _, f := range a.sync.cfg.Files {
+		files = append(files, f)
+	}
+	a.sync.mu.Unlock()
+	if cfg.Bucket == "" {
+		return 0, 0, fmt.Errorf("коллекция не выбрана")
+	}
+	folder, ferr := a.syncFolder(ctx, token, cfg.Bucket, cfg.Subfolder)
+	if ferr != nil {
+		return 0, 0, ferr
+	}
+	for _, f := range files {
+		doc := f.Name
+		if folder != "" {
+			doc = filepath.Base(folder) + "/" + f.Name
+		}
+		if derr := a.install.DeleteDoc(ctx, token, cfg.Bucket, doc, true); derr != nil {
+			failed++
+			continue
+		}
+		removed++
+	}
+	a.sync.mu.Lock()
+	a.sync.cfg.Files = map[string]syncFile{}
+	a.sync.cfg.LastNote = fmt.Sprintf("убрано с коллекции: %d, ошибок %d", removed, failed)
+	a.sync.cfg.LastRun = formatTime(time.Now())
+	_ = a.sync.save()
+	a.sync.mu.Unlock()
+	return removed, failed, nil
+}

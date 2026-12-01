@@ -107,3 +107,23 @@ func (a *app) driveFor(id string) (Provider, error) {
 	}
 	return p, nil
 }
+
+// syncClean takes the collected documents out of the collection: the module's own work, undone by the
+// module, so a person does not have to select a folder of documents by hand.
+func (a *app) syncClean(w http.ResponseWriter, r *http.Request) {
+	a.sync.mu.Lock()
+	running := a.sync.running
+	a.sync.mu.Unlock()
+	if running {
+		writeJSON(w, http.StatusOK, map[string]any{"error": "сбор идёт, дождитесь конца"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+	defer cancel()
+	removed, failed, err := a.cleanSync(ctx, "")
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"removed": removed, "failed": failed})
+}

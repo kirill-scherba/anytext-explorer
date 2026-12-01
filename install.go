@@ -454,3 +454,10 @@ func (in *Install) Mkdir(ctx context.Context, token, bucket, parent, name string
 	}
 	return out.Path, nil
 }
+
+// DeleteDoc removes one document from a collection, and with deleteFile its file from the disk too.
+func (in *Install) DeleteDoc(ctx context.Context, token, bucket, doc string, deleteFile bool) error {
+	return in.command(ctx, token, "doc.delete", map[string]any{
+		"bucket": bucket, "doc": doc, "delete_file": deleteFile,
+	}, nil)
+}

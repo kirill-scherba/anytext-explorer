@@ -48,6 +48,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /api/disksync", a.syncStatus)
 	mux.HandleFunc("POST /api/disksync", a.syncSettings)
 	mux.HandleFunc("POST /api/disksync/run", a.syncRun)
+	mux.HandleFunc("POST /api/disksync/clean", a.syncClean)
 	mux.HandleFunc("GET /api/files", a.files)
 	mux.HandleFunc("GET /api/text", a.text)
 	mux.HandleFunc("GET /api/signed", a.signed)
