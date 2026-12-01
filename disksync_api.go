@@ -60,6 +60,7 @@ func (a *app) syncRun(w http.ResponseWriter, r *http.Request) {
 			st.lastError = perr.Error()
 			st.cfg.LastRun = formatTime(time.Now())
 			st.cfg.LastNote = "диск не подключён"
+			st.cfg.Last = SyncLast{Kind: "error", Error: perr.Error()}
 			_ = st.save()
 			st.mu.Unlock()
 			return
@@ -77,6 +78,7 @@ func (a *app) syncRun(w http.ResponseWriter, r *http.Request) {
 				st.lastError = "папка «" + folder + "» не найдена на диске"
 				st.cfg.LastRun = formatTime(time.Now())
 				st.cfg.LastNote = st.lastError
+				st.cfg.Last = SyncLast{Kind: "error", Error: "файл не найден"}
 				_ = st.save()
 				st.mu.Unlock()
 				return
@@ -88,8 +90,18 @@ func (a *app) syncRun(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			st.lastError = err.Error()
 			st.cfg.LastNote = "прервано: " + err.Error()
+			st.cfg.Last = SyncLast{Kind: "error", Error: err.Error()}
 		} else {
 			st.cfg.LastNote = SyncHint(rep)
+			st.cfg.Last = SyncLast{
+				Kind:         "sync",
+				Written:      rep.Written,
+				Skipped:      rep.Skipped,
+				Failed:       rep.Failed,
+				Indexed:      rep.Indexed,
+				IndexRunning: rep.IndexRunning,
+				IndexError:   rep.IndexError,
+			}
 		}
 		_ = st.save()
 		st.mu.Unlock()

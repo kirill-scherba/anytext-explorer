@@ -118,6 +118,21 @@ const EN_STATIC = {
  "Вернуть в поиск": "Restore to the search",
  "Снять": "Clear",
  "Снять выделение": "Clear the selection",
+ "Подключить {label}": "Connect {label}",
+ "сохранено": "saved",
+ "убираю…": "removing…",
+ ", ошибок: ": ", failed: ",
+ "Раздел": "Section",
+ "Имя папки, которую модуль создаст в коллекции: туда ляжет текст с диска": "The name of the folder the module creates in the collection: the text from the drive goes there",
+ "Взять папку, в которой вы сейчас находитесь": "Take the folder you are in",
+ "Собрать со всего диска": "Collect from the whole drive",
+ "Удалить из коллекции всё, что модуль собрал с диска, и забыть это": "Remove from the collection everything the module collected from the drive, and forget it",
+ "Удалить из коллекции всё, что собрано с диска? Оригиналы на диске останутся, а документы в коллекции — нет.": "Remove from the collection everything collected from the drive? The originals stay on the drive, the documents in the collection do not.",
+ "идёт сбор: {done} из {total}": "a pass is running: {done} of {total}",
+ "Копия файла «{name}» будет скачана в выбранную коллекцию и проиндексирована. На Диске файл остаётся на месте.": "A copy of the file «{name}» will be downloaded into the chosen collection and indexed. The file stays on the Drive.",
+ "в поиске": "in search",
+ "пропущено": "skipped",
+ "не сканировано": "not scanned",
  "отпустите файлы — они добавятся в коллекцию": "drop the files — they will be added to the collection",
  "Закрыть просмотр": "Close the preview",
  "Закрыть": "Close",
@@ -142,6 +157,99 @@ const EN_STATIC = {
  "файлов": "files",
  "ещё": "more",
  "из": "of",
+ "Диски": "Drives",
+ "Подключённые диски": "Connected drives",
+ "Коллекции установки": "Collections of the installation",
+ "Коллекции": "Collections",
+ "Диск": "Drive",
+ "Диск как коллекция": "A drive as a collection",
+ "Диск подключается один раз: Google спросит разрешение на чтение файлов, и после этого они появятся здесь. Файл попадает в коллекцию только по вашему действию.": "The drive is connected once: Google asks for permission to read the files, and after that they appear here. A file reaches a collection only when you ask for it.",
+ "Если окно AnyText открыто на другом компьютере, страница 127.0.0.1 там не откроется — вставьте адрес из строки браузера целиком, и подключение завершится здесь.": "If the AnyText window is open on another computer, the 127.0.0.1 page will not open there — paste the whole address from the browser's line, and the connection finishes here.",
+ "Подключить по адресу": "Connect by the address",
+ "диск не настроен": "the drive is not set up",
+ "читаю диск…": "reading the drive…",
+ "здесь пусто": "empty here",
+ "подключено": "connected",
+ "подтвердите доступ в браузере…": "confirm the access in the browser…",
+ "доступ не подтверждён": "the access was not confirmed",
+ "документ Google": "Google document",
+ "таблица Google": "Google spreadsheet",
+ "тип": "type",
+ "размер": "size",
+ "изменён": "modified",
+ "путь": "path",
+ "в AnyText": "in AnyText",
+ "текст по запросу": "text on request",
+ "копии нет": "no copy",
+ "Открыть в Google": "Open in Google",
+ "В коллекцию…": "To a collection…",
+ "В коллекцию": "To a collection",
+ "Скачать": "Download",
+ "Скопировать": "Copy",
+ "(пусто)": "(empty)",
+ "в этой установке нет коллекций": "this installation has no collections",
+ "текст не прочитался: ": "the text could not be read: ",
+ "На Диске файл остаётся на месте.": "The file stays on the Drive.",
+ "Сохранить": "Save",
+ "Собрать с диска": "Collect from the drive",
+ "Убрать собранное": "Remove what was collected",
+ "обновлять само": "refresh by itself",
+ "взять текущую": "take the current",
+ "весь диск": "the whole drive",
+ "коллекция установки": "a collection of the installation",
+ "папка внутри коллекции": "a folder inside the collection",
+ "Текст документов с диска попадает в коллекцию установки — искать можно по словам, оригиналы остаются на диске. Повторный проход не дублирует то, что не менялось.": "The text of the documents from the drive goes into a collection of the installation — the search finds it by words, and the originals stay on the drive. A second pass does not duplicate what has not changed.",
+ "папка взята из дерева — не забудьте Сохранить": "the folder is taken from the tree — do not forget to save",
+ "выбран весь диск — не забудьте Сохранить": "the whole drive is chosen — do not forget to save",
+ "идёт сбор: ": "a pass is running: ",
+ " из ": " of ",
+ " · читаю в поиск": " · reading into the search",
+ "идёт сбор: читаю список файлов…": "a pass is running: reading the list of files…",
+ "текст документов идёт в коллекцию, затем установка читает их в поиск": "the text of the documents goes into the collection, then the installation reads it into the search",
+ "последний сбор: ": "last pass: ",
+ "ещё не собирали": "no pass yet",
+ "не настроено": "not set up",
+ " · документов: ": " · documents: ",
+ "убрано: ": "removed: ",
+ "состояние не прочитано: ": "the state could not be read: ",
+ "укажите коллекцию установки": "name a collection of the installation",
+ "уже идёт": "already running",
+ "с диска: записано {written}, пропущено {skipped}, ошибок {failed}": "from the drive: {written} written, {skipped} skipped, {failed} failed",
+ "; в поиске: {indexed}": "; in the search: {indexed}",
+ "; индексация уже идёт": "; indexing is already running",
+ "; проиндексировать не удалось: {error}": "; indexing failed: {error}",
+ "убрано с коллекции: {removed}, ошибок {failed}": "removed from the collection: {removed}, failed: {failed}",
+ ", папка «{name}» убрана": ", the folder «{name}» is gone",
+ "диск подключён: {account}": "the drive is connected: {account}",
+ "сохранено: {n}": "saved: {n}",
+ "прервано: ": "interrupted: ",
+ "описание": "description",
+ "расшифровка": "transcript",
+ "текст в поиске": "text in the search",
+ "Переместить": "Move",
+ "Удалить": "Delete",
+ "Скачать zip": "Download the zip",
+ "Описать моделью": "Describe with a model",
+ "Убрать из поиска": "Remove from the search",
+ "Вернуть в поиск": "Back to the search",
+ "Убрать из поиска, файлы останутся": "Remove from the search, the files stay",
+ "Снять": "Clear",
+ "Снять выделение": "Clear the selection",
+ "Подключить {label}": "Connect {label}",
+ "сохранено": "saved",
+ "убираю…": "removing…",
+ ", ошибок: ": ", failed: ",
+ "Раздел": "Section",
+ "Имя папки, которую модуль создаст в коллекции: туда ляжет текст с диска": "The name of the folder the module creates in the collection: the text from the drive goes there",
+ "Взять папку, в которой вы сейчас находитесь": "Take the folder you are in",
+ "Собрать со всего диска": "Collect from the whole drive",
+ "Удалить из коллекции всё, что модуль собрал с диска, и забыть это": "Remove from the collection everything the module collected from the drive, and forget it",
+ "Удалить из коллекции всё, что собрано с диска? Оригиналы на диске останутся, а документы в коллекции — нет.": "Remove from the collection everything collected from the drive? The originals stay on the drive, the documents in the collection do not.",
+ "идёт сбор: {done} из {total}": "a pass is running: {done} of {total}",
+ "Копия файла «{name}» будет скачана в выбранную коллекцию и проиндексирована. На Диске файл остаётся на месте.": "A copy of the file «{name}» will be downloaded into the chosen collection and indexed. The file stays on the Drive.",
+ "в поиске": "in search",
+ "пропущено": "skipped",
+ "не сканировано": "not scanned",
  "все файлы": "all files",
  "убрано вами": "removed by you",
  "описано моделью": "described by a model",
@@ -151,8 +259,13 @@ const EN_STATIC = {
 };
 
 function t(text, values) {
-  if (lang !== 'en') return text;
-  let out = EN[text] !== undefined ? EN[text] : text;
+  // One dictionary for the code and for the markup: EN holds what the script says, EN_STATIC what the
+  // page says, and a key may live in either (01.12.2026 - a word added to the wrong half was silently
+  // left in Russian).
+  let out = text;
+  if (lang === 'en') out = EN[text] !== undefined ? EN[text] : (EN_STATIC[text] !== undefined ? EN_STATIC[text] : text);
+  // The values are filled in for both languages: a Russian sentence with {written} in it is a sentence
+  // nobody can read either (01.12.2026).
   if (values) for (const k of Object.keys(values)) out = out.split('{' + k + '}').join(String(values[k]));
   return out;
 }
@@ -1380,29 +1493,27 @@ function drawDrives() {
   if (!drive.configured) {
     head.innerHTML = ''
     crumbs.innerHTML = ''
-    box.innerHTML = '<div class="empty">' + esc(drive.note || 'диск не настроен') + '</div>'
+    box.innerHTML = '<div class="empty">' + esc(drive.note || t('диск не настроен')) + '</div>'
     return
   }
 
   if (!drive.connected) {
-    head.innerHTML = '<button class="btn accent" id="drive-connect">Подключить ' + esc(drive.label) + '</button>' +
+    head.innerHTML = '<button class="btn accent" id="drive-connect">' + esc(t('Подключить {label}', { label: drive.label })) + '</button>' +
       (drive.note ? '<span class="who">' + esc(drive.note) + '</span>' : '')
     crumbs.innerHTML = ''
-    box.innerHTML = '<div class="drive-note">Диск подключается один раз: Google спросит разрешение на чтение файлов, ' +
-      'и после этого они появятся здесь. Файл попадает в коллекцию только по вашему действию.</div>' +
+    box.innerHTML = '<div class="drive-note">' + esc(t('Диск подключается один раз: Google спросит разрешение на чтение файлов, и после этого они появятся здесь. Файл попадает в коллекцию только по вашему действию.')) + '</div>' +
       '<div class="drive-manual">' +
-      '<div class="drive-note">Если окно AnyText открыто на другом компьютере, страница 127.0.0.1 там не откроется — ' +
-      'вставьте адрес из строки браузера целиком, и подключение завершится здесь.</div>' +
+      '<div class="drive-note">' + esc(t('Если окно AnyText открыто на другом компьютере, страница 127.0.0.1 там не откроется — вставьте адрес из строки браузера целиком, и подключение завершится здесь.')) + '</div>' +
       '<input id="drive-code" type="url" placeholder="http://127.0.0.1:…/oauth/callback?code=…" />' +
-      '<button class="btn" id="drive-code-ok">Подключить по адресу</button>' +
+      '<button class="btn" id="drive-code-ok">' + esc(t('Подключить по адресу')) + '</button>' +
       '</div>'
     $('drive-connect').onclick = connectDrive
     $('drive-code-ok').onclick = finishManual
     return
   }
 
-  head.innerHTML = '<span class="who">' + esc(drive.account || 'подключено') + '</span>' +
-    '<button class="btn" id="drive-refresh">Обновить</button>'
+  head.innerHTML = '<span class="who">' + esc(drive.account || t('подключено')) + '</span>' +
+    '<button class="btn" id="drive-refresh">' + esc(t('Обновить')) + '</button>'
   $('drive-refresh').onclick = () => openDrive()
 
   crumbs.innerHTML = drive.path.map((p, i) =>
@@ -1416,11 +1527,11 @@ function drawDrives() {
   })
 
   if (drive.loading) {
-    box.innerHTML = '<div class="empty">читаю диск…</div>'
+    box.innerHTML = '<div class="empty">' + esc(t('читаю диск…')) + '</div>'
     return
   }
   if (!drive.entries.length) {
-    box.innerHTML = '<div class="empty">' + (drive.note ? esc(drive.note) : 'здесь пусто') + '</div>'
+    box.innerHTML = '<div class="empty">' + (drive.note ? esc(drive.note) : esc(t('здесь пусто'))) + '</div>'
     return
   }
   box.innerHTML = drive.entries.map(driveRow).join('')
@@ -1441,7 +1552,7 @@ function drawDrives() {
 function driveRow(e) {
   const icon = e.dir ? '▣' : (e.mime && e.mime.indexOf('image/') === 0 ? '▤' : '▢')
   const kind = e.export_as ? '<span class="native">' +
-    (e.export_as === 'text/csv' ? 'таблица Google' : 'документ Google') + '</span>' : ''
+    esc(t(e.export_as === 'text/csv' ? 'таблица Google' : 'документ Google')) + '</span>' : ''
   return '<div class="row" data-id="' + esc(e.id) + '" role="listitem">' +
     '<span class="icon">' + icon + '</span>' +
     '<span class="name">' + esc(e.name) + kind + '</span>' +
@@ -1476,19 +1587,19 @@ async function connectDrive() {
   try {
     const { url } = await post('api/disks/auth', { provider: drive.provider })
     window.open(url, '_blank', 'noopener')
-    toast('подтвердите доступ в браузере…')
+    toast(t('подтвердите доступ в браузере…'))
     for (let i = 0; i < 60; i++) {
       await sleep(3000)
       const data = await api('api/disks')
       const st = (data.providers || []).find((p) => p.id === drive.provider) || {}
       if (st.connected) {
-        toast('диск подключён: ' + (st.account || ''), 'good')
+        toast(t('диск подключён: {account}', { account: st.account || '' }), 'good')
         drive.path = [{ id: '', name: drive.label }]
         await loadDrives()
         return
       }
     }
-    toast('доступ не подтверждён', 'bad')
+    toast(t('доступ не подтверждён'), 'bad')
   } catch (e) {
     toast(e.message, 'bad')
   }
@@ -1502,7 +1613,7 @@ async function finishManual() {
   if (!address) return
   try {
     const res = await post('api/disks/code', { provider: drive.provider, url: address })
-    toast('диск подключён: ' + (res.account || ''), 'good')
+    toast(t('диск подключён: {account}', { account: res.account || '' }), 'good')
     drive.path = [{ id: '', name: drive.label }]
     await loadDrives()
   } catch (e) {
@@ -1528,18 +1639,18 @@ async function previewDrive(entry) {
 
   const meta =
     '<dl class="meta">' +
-    '<dt>тип</dt><dd>' + esc(entry.export_as || entry.mime || '—') + '</dd>' +
-    '<dt>размер</dt><dd>' + humanSize(entry.size) + '</dd>' +
-    '<dt>изменён</dt><dd>' + humanDate(entry.modified) + '</dd>' +
-    '<dt>путь</dt><dd>' + esc((entry.path || '') + '/' + entry.name) + '</dd>' +
-    '<dt>в AnyText</dt><dd>' + (entry.export_as ? 'текст по запросу' : 'копии нет') + '</dd>' +
+    '<dt>' + esc(t('тип')) + '</dt><dd>' + esc(entry.export_as || entry.mime || '—') + '</dd>' +
+    '<dt>' + esc(t('размер')) + '</dt><dd>' + humanSize(entry.size) + '</dd>' +
+    '<dt>' + esc(t('изменён')) + '</dt><dd>' + humanDate(entry.modified) + '</dd>' +
+    '<dt>' + esc(t('путь')) + '</dt><dd>' + esc((entry.path || '') + '/' + entry.name) + '</dd>' +
+    '<dt>' + esc(t('в AnyText')) + '</dt><dd>' + esc(t(entry.export_as ? 'текст по запросу' : 'копии нет')) + '</dd>' +
     '</dl>'
   $('preview-body').innerHTML = meta
 
   const actions = []
-  if (entry.web) actions.push(button('Открыть в Google', () => window.open(entry.web, '_blank', 'noopener')))
-  if (!entry.export_as) actions.push(button('В коллекцию…', () => saveToCollection(entry), 'accent'))
-  if (!entry.export_as) actions.push(button('Скачать', () => downloadDrive(entry)))
+  if (entry.web) actions.push(button(t('Открыть в Google'), () => window.open(entry.web, '_blank', 'noopener')))
+  if (!entry.export_as) actions.push(button(t('В коллекцию…'), () => saveToCollection(entry), 'accent'))
+  if (!entry.export_as) actions.push(button(t('Скачать'), () => downloadDrive(entry)))
   $('preview-actions').innerHTML = actions.join('')
 
   // A Google document has no bytes of its own: what can be read is its exported text.
@@ -1547,12 +1658,12 @@ async function previewDrive(entry) {
     try {
       const { text } = await api('api/disks/text?provider=' + encodeURIComponent(drive.provider) +
         '&id=' + encodeURIComponent(entry.id))
-      $('preview-body').innerHTML = meta + '<div class="drive-preview"><pre>' + esc(text || '(пусто)') + '</pre></div>'
+      $('preview-body').innerHTML = meta + '<div class="drive-preview"><pre>' + esc(text || t('(пусто)')) + '</pre></div>'
       $('preview-actions').innerHTML = actions.concat(
-        button('В коллекцию…', () => saveToCollection(entry), 'accent')).join('')
+        button(t('В коллекцию…'), () => saveToCollection(entry), 'accent')).join('')
     } catch (e) {
       $('preview-body').innerHTML = meta +
-        '<div class="drive-note" style="color:var(--bad)">текст не прочитался: ' + esc(e.message) + '</div>'
+        '<div class="drive-note" style="color:var(--bad)">' + esc(t('текст не прочитался: ')) + esc(e.message) + '</div>'
     }
   }
 }
@@ -1570,18 +1681,17 @@ function downloadDrive(entry) {
 // collection the person names, and the search picks it up from there.
 function saveToCollection(entry) {
   if (!state.collections.length) {
-    toast('в этой установке нет коллекций', 'bad')
+    toast(t('в этой установке нет коллекций'), 'bad')
     return
   }
   const options = state.collections.map((b) =>
     '<option value="' + esc(b.id) + '">' + esc(b.name) + '</option>').join('')
-  openModal('В коллекцию',
-    '<p>Копия файла «' + esc(entry.name) + '» будет скачана в выбранную коллекцию и проиндексирована. ' +
-    'На Диске файл остаётся на месте.</p>' +
+  openModal(t('В коллекцию'),
+    '<p>' + esc(t('Копия файла «{name}» будет скачана в выбранную коллекцию и проиндексирована. На Диске файл остаётся на месте.', { name: entry.name })) + '</p>' +
     '<select id="save-bucket">' + options + '</select>',
     [
-      { label: 'Отмена', onClick: closeModal },
-      { label: 'Скопировать', kind: 'accent', onClick: async () => {
+      { label: t('Отмена'), onClick: closeModal },
+      { label: t('Скопировать'), kind: 'accent', onClick: async () => {
           const bucket = $('save-bucket').value
           closeModal()
           progress(true)
@@ -1589,7 +1699,7 @@ function saveToCollection(entry) {
             const res = await post('api/disks/save', {
               provider: drive.provider, id: entry.id, name: entry.name, bucket,
             })
-            toast('сохранено: ' + res.saved + (res.warning ? ' (' + res.warning + ')' : ''), res.warning ? 'bad' : 'good')
+            toast(t('сохранено: {n}', { n: res.saved }) + (res.warning ? ' (' + res.warning + ')' : ''), res.warning ? 'bad' : 'good')
           } catch (e) {
             toast(e.message, 'bad')
           } finally {
@@ -1621,7 +1731,7 @@ loadState()
 const syncPick = { id: '', name: 'весь диск' };
 
 function drawSyncPick() {
-  $('sync-folder-name').textContent = syncPick.name || 'весь диск';
+  $('sync-folder-name').textContent = syncPick.name || t('весь диск');
 }
 
 $('sync-folder-here').addEventListener('click', () => {
@@ -1629,14 +1739,14 @@ $('sync-folder-here').addEventListener('click', () => {
   syncPick.id = here && here.id ? here.id : '';
   syncPick.name = here && here.name ? here.name : 'весь диск';
   drawSyncPick();
-  $('sync-note').textContent = 'папка взята из дерева — не забудьте Сохранить';
+  $('sync-note').textContent = t('папка взята из дерева — не забудьте Сохранить');
 });
 
 $('sync-folder-root').addEventListener('click', () => {
   syncPick.id = '';
   syncPick.name = 'весь диск';
   drawSyncPick();
-  $('sync-note').textContent = 'выбран весь диск — не забудьте Сохранить';
+  $('sync-note').textContent = t('выбран весь диск — не забудьте Сохранить');
 });
 
 // loadSync fills the block: what is chosen, what happened last time, whether a pass is running.
@@ -1651,10 +1761,35 @@ function syncBusy(on) {
 // syncProgress is the line under the title while a pass runs: how many files are read, and when they
 // are all read, that the installation is now putting them into the search (01.12.2026).
 function syncProgress(s) {
-  if (!s.total) return 'идёт сбор: читаю список файлов…';
+  if (!s.total) return t('идёт сбор: читаю список файлов…');
   const done = s.done || 0;
-  const tail = done >= s.total ? ' · читаю в поиск' : '';
-  return 'идёт сбор: ' + done + ' из ' + s.total + tail;
+  const tail = done >= s.total ? t(' · читаю в поиск') : '';
+  return t('идёт сбор: {done} из {total}', { done: done, total: s.total }) + tail;
+}
+
+// syncNote says what the last pass did, in the language of the reader. The server keeps the numbers
+// (SyncLast) and a sentence of its own for the journal; the window writes the sentence a person reads
+// (01.12.2026).
+function syncNote(s) {
+  const last = s.last || {};
+  if (last.kind === 'sync') {
+    let line = t('с диска: записано {written}, пропущено {skipped}, ошибок {failed}', {
+      written: last.written || 0, skipped: last.skipped || 0, failed: last.failed || 0,
+    });
+    if (last.index_running) line += t('; индексация уже идёт');
+    else if (last.index_error) line += t('; проиндексировать не удалось: {error}', { error: last.index_error });
+    else if (last.indexed || last.written) line += t('; в поиске: {indexed}', { indexed: last.indexed || 0 });
+    return line;
+  }
+  if (last.kind === 'clean') {
+    let line = t('убрано с коллекции: {removed}, ошибок {failed}', {
+      removed: last.removed || 0, failed: last.failed || 0,
+    });
+    if (last.folder_removed) line += t(', папка «{name}» убрана', { name: last.folder_name || s.subfolder || '' });
+    return line;
+  }
+  if (last.kind === 'error') return t('прервано: ') + (last.error || '');
+  return s.last_note || s.last_error || '';
 }
 
 // watchSync follows a pass to its end: one request every 1.5 s is cheaper than a person wondering
@@ -1685,22 +1820,23 @@ async function loadSync(fillInputs) {
   try {
     const s = await api('api/disksync');
     const line = s.configured
-      ? (s.running ? syncProgress(s) : (s.last_run ? 'последний сбор: ' + s.last_run : 'ещё не собирали'))
-      : 'не настроено';
-    $('sync-line').textContent = line + (!s.running && s.documents ? ' · документов: ' + s.documents : '');
+      ? (s.running ? syncProgress(s)
+        : (s.last_run ? t('последний сбор: ') + s.last_run : t('ещё не собирали')))
+      : t('не настроено');
+    $('sync-line').textContent = line + (!s.running && s.documents ? t(' · документов: ') + s.documents : '');
     // A pass started by the schedule, or by a click before the window was reloaded, is followed too.
     if (s.running) watchSync();
-    $('sync-note').textContent = s.last_note || s.last_error || '';
+    $('sync-note').textContent = syncNote(s);
     if (fillInputs) {
       $('sync-bucket').value = s.bucket || '';
       $('sync-subfolder').value = s.subfolder || 'с диска';
       syncPick.id = s.folder || '';
-      syncPick.name = s.folder_name || (s.folder ? s.folder : 'весь диск');
+      syncPick.name = s.folder_name || (s.folder ? s.folder : t('весь диск'));
       drawSyncPick();
       $('sync-on').checked = !!s.enabled;
     }
   } catch (e) {
-    $('sync-line').textContent = 'состояние не прочитано: ' + (e.message || e);
+    $('sync-line').textContent = t('состояние не прочитано: ') + (e.message || e);
   }
 }
 
@@ -1719,7 +1855,7 @@ function fillBuckets() {
 $('sync-save').addEventListener('click', async () => {
   const bucket = $('sync-bucket').value.trim();
   if (!bucket) {
-    $('sync-note').textContent = 'укажите коллекцию установки';
+    $('sync-note').textContent = t('укажите коллекцию установки');
     return;
   }
   try {
@@ -1731,7 +1867,7 @@ $('sync-save').addEventListener('click', async () => {
       folder: syncPick.id,
       folder_name: syncPick.name,
     });
-    $('sync-note').textContent = 'сохранено';
+    $('sync-note').textContent = t('сохранено');
     await loadSync(false);
   } catch (e) {
     $('sync-note').textContent = e.message || String(e);
@@ -1740,8 +1876,8 @@ $('sync-save').addEventListener('click', async () => {
 
 $('sync-run').addEventListener('click', async () => {
   syncBusy(true);
-  $('sync-line').textContent = 'идёт сбор: читаю список файлов…';
-  $('sync-note').textContent = 'текст документов идёт в коллекцию, затем установка читает их в поиск';
+  $('sync-line').textContent = t('идёт сбор: читаю список файлов…');
+  $('sync-note').textContent = t('текст документов идёт в коллекцию, затем установка читает их в поиск');
   try {
     const r = await postJSON('api/disksync/run', {});
     if (r.error) {
@@ -1757,8 +1893,8 @@ $('sync-run').addEventListener('click', async () => {
 });
 
 $('sync-clean').addEventListener('click', async () => {
-  if (!confirm('Удалить из коллекции всё, что собрано с диска? Оригиналы на диске останутся, а документы в коллекции — нет.')) return;
-  $('sync-note').textContent = 'убираю…';
+  if (!confirm(t('Удалить из коллекции всё, что собрано с диска? Оригиналы на диске останутся, а документы в коллекции — нет.'))) return;
+  $('sync-note').textContent = t('убираю…');
   syncBusy(true);
   try {
     const r = await postJSON('api/disksync/clean', {});
@@ -1766,7 +1902,7 @@ $('sync-clean').addEventListener('click', async () => {
       $('sync-note').textContent = r.error;
       return;
     }
-    $('sync-note').textContent = 'убрано: ' + r.removed + (r.failed ? ', ошибок: ' + r.failed : '');
+    $('sync-note').textContent = t('убрано: ') + r.removed + (r.failed ? t(', ошибок: ') + r.failed : '');
     await loadSync(false);
     await reload();
     await loadState();

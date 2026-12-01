@@ -4,14 +4,18 @@
    that the window and the console already use - green in the search, amber skipped, red excluded,
    grey not scanned. */
 
+/* The colours are the window's own (anytext-gui, Bootstrap dark): a module lives in a frame of that
+   window, and a page of its own shade reads as a hole in it. #212529 is --bs-body-bg, #2b3035 is
+   --bs-tertiary-bg, #dee2e6 is --bs-body-color (01.12.2026). */
 :root {
-  --bg: #0f1216;
-  --bg-soft: #151a20;
-  --bg-raised: #1b2129;
-  --line: #262e38;
-  --line-soft: #1f262e;
-  --text: #e6ebf1;
-  --dim: #8d9aa8;
+  --bg: #212529;
+  --bg-soft: #1c2024;
+  --bg-raised: #2b3035;
+  --card: #1c2024;
+  --line: #3b4248;
+  --line-soft: #2f353b;
+  --text: #dee2e6;
+  --dim: #9aa4ae;
   --accent: #4c9aff;
   --accent-soft: rgba(76, 154, 255, 0.14);
   --ok: #46b877;
@@ -24,13 +28,14 @@
 /* The light colours, for the system's taste and for a person who chooses them: ?theme=light is
    remembered. A module in a frame otherwise follows the window. */
 :root[data-theme="light"] {
-  --bg: #f6f8fa;
-  --bg-soft: #ffffff;
-  --bg-raised: #eef2f6;
-  --line: #dbe2ea;
-  --line-soft: #e8edf3;
-  --text: #1b2430;
-  --dim: #64717f;
+  --bg: #ffffff;
+  --bg-soft: #f8f9fa;
+  --bg-raised: #e9ecef;
+  --card: #f8f9fa;
+  --line: #dee2e6;
+  --line-soft: #e9ecef;
+  --text: #212529;
+  --dim: #6c757d;
   --accent: #1f6feb;
   --accent-soft: rgba(31, 111, 235, 0.1);
   --ok: #1a7f4b;
@@ -41,13 +46,14 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg: #f6f8fa;
-    --bg-soft: #ffffff;
-    --bg-raised: #eef2f6;
-    --line: #dbe2ea;
-    --line-soft: #e8edf3;
-    --text: #1b2430;
-    --dim: #64717f;
+    --bg: #ffffff;
+    --bg-soft: #f8f9fa;
+    --bg-raised: #e9ecef;
+    --card: #f8f9fa;
+    --line: #dee2e6;
+    --line-soft: #e9ecef;
+    --text: #212529;
+    --dim: #6c757d;
     --accent: #1f6feb;
     --accent-soft: rgba(31, 111, 235, 0.1);
     --ok: #1a7f4b;
@@ -134,6 +140,17 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   display: flex; flex-direction: column; gap: 14px;
   overflow: auto;
 }
+
+/* Every field of the module, not only the ones that were styled by hand: an input without a colour of
+   its own is drawn white by the browser, and a white field on a dark page is a hole (01.12.2026). */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+select, textarea {
+  background: var(--bg-soft); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 9px; font: inherit;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+select:focus, textarea:focus { outline: none; border-color: var(--accent); }
 
 .search input {
   width: 100%; padding: 7px 10px;

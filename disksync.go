@@ -41,9 +41,12 @@ type syncConfig struct {
 	Bucket string `json:"bucket"`
 	// Subfolder is the folder inside that collection ("с диска" by default).
 	Subfolder string `json:"subfolder"`
-	// LastRun and LastNote say what happened last time, for the screen.
-	LastRun  string `json:"last_run,omitempty"`
-	LastNote string `json:"last_note,omitempty"`
+	// LastRun and LastNote say what happened last time, for the screen. LastNote is the sentence the
+	// module wrote itself (a journal line); Last is the same pass as numbers, which the window turns
+	// into a sentence of the person's own language (01.12.2026).
+	LastRun  string   `json:"last_run,omitempty"`
+	LastNote string   `json:"last_note,omitempty"`
+	Last     SyncLast `json:"last,omitempty"`
 	// Files remembers what came from where, so a second pass does not upload what did not change.
 	Files map[string]syncFile `json:"files,omitempty"`
 }
@@ -115,17 +118,18 @@ func (st *syncState) save() error {
 
 // SyncStatus is what the screen shows.
 type SyncStatus struct {
-	Configured bool   `json:"configured"`
-	Enabled    bool   `json:"enabled"`
-	Provider   string `json:"provider,omitempty"`
-	Folder     string `json:"folder,omitempty"`
-	FolderName string `json:"folder_name,omitempty"`
-	Bucket     string `json:"bucket,omitempty"`
-	Subfolder  string `json:"subfolder,omitempty"`
-	LastRun    string `json:"last_run,omitempty"`
-	LastNote   string `json:"last_note,omitempty"`
-	LastError  string `json:"last_error,omitempty"`
-	Running    bool   `json:"running"`
+	Configured bool     `json:"configured"`
+	Enabled    bool     `json:"enabled"`
+	Provider   string   `json:"provider,omitempty"`
+	Folder     string   `json:"folder,omitempty"`
+	FolderName string   `json:"folder_name,omitempty"`
+	Bucket     string   `json:"bucket,omitempty"`
+	Subfolder  string   `json:"subfolder,omitempty"`
+	LastRun    string   `json:"last_run,omitempty"`
+	LastNote   string   `json:"last_note,omitempty"`
+	LastError  string   `json:"last_error,omitempty"`
+	Running    bool     `json:"running"`
+	Last       SyncLast `json:"last"`
 	// Done and Total are the files of a pass in progress: the block counts them while it runs.
 	Done      int          `json:"done"`
 	Total     int          `json:"total"`
@@ -155,6 +159,7 @@ func (st *syncState) status() SyncStatus {
 		LastNote:   st.cfg.LastNote,
 		LastError:  st.lastError,
 		Running:    st.running,
+		Last:       st.cfg.Last,
 		Done:       st.done,
 		Total:      st.total,
 		Documents:  len(st.cfg.Files),
@@ -264,9 +269,9 @@ func (a *app) runSync(ctx context.Context, provider Provider, token, bucket, sub
 		switch {
 		case serr != nil:
 			if strings.Contains(serr.Error(), "уже идёт") {
-				rep.IndexNote = "индексация уже идёт"
+				rep.IndexRunning = true
 			} else {
-				rep.IndexNote = "проиндексировать не удалось: " + serr.Error()
+				rep.IndexError = serr.Error()
 			}
 		default:
 			if n, ok := stats["ingested"].(float64); ok {
@@ -401,6 +406,23 @@ func textExtension(name string) bool {
 // formatTime is the moment a pass happened, in the shape the screen shows.
 func formatTime(t time.Time) string { return t.Format("2006-01-02 15:04") }
 
+// SyncLast is the last pass as the screen reads it: a number per action and a flag per situation, not a
+// ready-made sentence. The sentence belongs to the window, which knows the language of the reader.
+type SyncLast struct {
+	// Kind is "sync", "clean" or "error".
+	Kind          string `json:"kind,omitempty"`
+	Written       int    `json:"written,omitempty"`
+	Removed       int    `json:"removed,omitempty"`
+	Skipped       int    `json:"skipped,omitempty"`
+	Failed        int    `json:"failed,omitempty"`
+	Indexed       int    `json:"indexed,omitempty"`
+	IndexRunning  bool   `json:"index_running,omitempty"`
+	IndexError    string `json:"index_error,omitempty"`
+	FolderRemoved bool   `json:"folder_removed,omitempty"`
+	FolderName    string `json:"folder_name,omitempty"`
+	Error         string `json:"error,omitempty"`
+}
+
 // SyncReport is what one pass did: files written into the collection, files passed over, failures,
 // documents the installation then read into the index, and a note when indexing did not happen.
 type SyncReport struct {
@@ -408,16 +430,20 @@ type SyncReport struct {
 	Skipped int `json:"skipped"`
 	Failed  int `json:"failed"`
 	Indexed int `json:"indexed"`
-	// IndexNote explains a pass that indexed nothing: "индексация уже идёт" is not a failure.
-	IndexNote string `json:"index_note,omitempty"`
+	// IndexRunning says another scan of the collection was already going: not a failure.
+	IndexRunning bool `json:"index_running,omitempty"`
+	// IndexError is why the documents did not reach the search, when that happened.
+	IndexError string `json:"index_error,omitempty"`
 }
 
 // SyncHint is one line for the journal.
 func SyncHint(r SyncReport) string {
 	line := fmt.Sprintf("с диска: записано %d, пропущено %d, ошибок %d", r.Written, r.Skipped, r.Failed)
 	switch {
-	case r.IndexNote != "":
-		return line + "; " + r.IndexNote
+	case r.IndexRunning:
+		return line + "; индексация уже идёт"
+	case r.IndexError != "":
+		return line + "; проиндексировать не удалось: " + r.IndexError
 	case r.Written > 0 || r.Indexed > 0:
 		return line + fmt.Sprintf("; в поиске: %d", r.Indexed)
 	}
@@ -449,8 +475,18 @@ func (a *app) syncTicker() {
 				if serr != nil {
 					a.sync.lastError = serr.Error()
 					a.sync.cfg.LastNote = "прервано: " + serr.Error()
+					a.sync.cfg.Last = SyncLast{Kind: "error", Error: serr.Error()}
 				} else {
 					a.sync.cfg.LastNote = SyncHint(rep)
+					a.sync.cfg.Last = SyncLast{
+						Kind:         "sync",
+						Written:      rep.Written,
+						Skipped:      rep.Skipped,
+						Failed:       rep.Failed,
+						Indexed:      rep.Indexed,
+						IndexRunning: rep.IndexRunning,
+						IndexError:   rep.IndexError,
+					}
 				}
 				_ = a.sync.save()
 				a.sync.mu.Unlock()
@@ -645,6 +681,13 @@ func (a *app) cleanSync(ctx context.Context, token string) (removed int, failed 
 		note += ", папка «" + filepath.Base(folder) + "» убрана"
 	}
 	a.sync.cfg.LastNote = note
+	a.sync.cfg.Last = SyncLast{
+		Kind:          "clean",
+		Failed:        failed,
+		FolderRemoved: folderGone,
+		FolderName:    filepath.Base(folder),
+		Removed:       removed,
+	}
 	a.sync.cfg.LastRun = formatTime(time.Now())
 	_ = a.sync.save()
 	a.sync.mu.Unlock()
