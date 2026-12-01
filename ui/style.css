@@ -92,6 +92,13 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   font-size: 12px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .bar-actions { margin-left: auto; display: flex; gap: 8px; }
+.bar-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+
+/* A picture instead of a word, only where there is no room for the word: a phone's header. */
+.ico {
+  display: none; width: 17px; height: 17px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
 
 .btn {
   padding: 6px 12px; border-radius: 8px;
@@ -408,6 +415,11 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   .title { display: none; }
   .bar-actions { margin-left: auto; gap: 6px; flex-wrap: nowrap; }
   .bar-actions .btn { white-space: nowrap; padding: 6px 9px; font-size: 12.5px; }
+  /* "Добавить файлы", "Обновить" and "Просканировать" do not fit together on a phone: the labels go,
+     the icons stay, and the name of each button lives in its tooltip and aria-label (01.12.2026). */
+  .bar-actions .btn > .label { display: none; }
+  .bar-actions .btn > .ico { display: inline-block; }
+  .bar-actions .btn { padding: 6px 10px; }
   .toolbar { flex-wrap: wrap; row-gap: 6px; padding: 8px 10px; }
   .summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .toolbar-right { margin-left: 0; flex: 1 1 100%; gap: 6px; }
