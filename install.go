@@ -495,3 +495,35 @@ func (in *Install) FindDoc(ctx context.Context, token, bucket, folder, name stri
 	}
 	return "", fmt.Errorf("документ «%s» не найден в коллекции", name)
 }
+
+// ListFolder answers the names of the documents that live directly in one folder of a collection.
+func (in *Install) ListFolder(ctx context.Context, token, bucket, folder string, limit int) ([]string, error) {
+	var out struct {
+		Documents []struct {
+			Name   string `json:"name"`
+			Folder string `json:"folder"`
+		} `json:"documents"`
+	}
+	if err := in.command(ctx, token, "doc.list", map[string]any{
+		"bucket": bucket, "limit": limit, "offset": 0,
+	}, &out); err != nil {
+		return nil, err
+	}
+	want := foldername(folder)
+	var names []string
+	for _, d := range out.Documents {
+		if foldername(d.Folder) == want {
+			names = append(names, d.Name)
+		}
+	}
+	return names, nil
+}
+
+// foldername is the last segment of a folder path, either kind of slash.
+func foldername(path string) string {
+	path = strings.TrimRight(path, "/\\")
+	if i := strings.LastIndexAny(path, "/\\"); i >= 0 {
+		return path[i+1:]
+	}
+	return path
+}

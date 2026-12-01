@@ -123,3 +123,18 @@ func (namedDrive) List(_ context.Context, id string) ([]Entry, error) {
 	}
 	return nil, nil
 }
+
+// TestFoldername: the folder name a document carries may be a bare name or a path with either slash.
+func TestFoldername(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"\u0441 \u0434\u0438\u0441\u043a\u0430", "\u0441 \u0434\u0438\u0441\u043a\u0430"},
+		{"todo/\u0441 \u0434\u0438\u0441\u043a\u0430", "\u0441 \u0434\u0438\u0441\u043a\u0430"},
+		{"todo\\\u0441 \u0434\u0438\u0441\u043a\u0430/", "\u0441 \u0434\u0438\u0441\u043a\u0430"},
+		{"/home/kirill/todo/\u0441 \u0434\u0438\u0441\u043a\u0430", "\u0441 \u0434\u0438\u0441\u043a\u0430"},
+		{"", ""},
+	} {
+		if got := foldername(c.in); got != c.want {
+			t.Fatalf("foldername(%q)=%q, \u0436\u0434\u0430\u043b\u0438 %q", c.in, got, c.want)
+		}
+	}
+}

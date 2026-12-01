@@ -495,29 +495,59 @@ func (a *app) cleanSync(ctx context.Context, token string) (removed int, failed 
 	if ferr != nil {
 		return 0, 0, ferr
 	}
+
+	// 1. What the manifest knows.
+	gone := map[string]bool{}
 	for _, f := range files {
-		// The key the installation gave the file is what deletes it; an old entry without one falls
-		// back to the folder's own name inside the collection (01.12.2026 - the first clean removed
-		// nothing, because "с диска/Акт.md" is a path the installation does not know).
 		doc := f.Key
 		if doc == "" {
-			// A manifest from before keys were kept: ask the collection what the document is called.
 			if key, kerr := a.install.FindDoc(ctx, token, cfg.Bucket, folder, f.Name); kerr == nil {
 				doc = key
 			}
 		}
 		if doc == "" {
-			failed++
-			continue
+			continue // not found by name: the folder pass below may still have it
 		}
 		if derr := a.install.DeleteDoc(ctx, token, cfg.Bucket, doc, true); derr != nil {
 			failed++
 			continue
 		}
+		gone[f.Name] = true
 		removed++
 	}
+
+	// 2. Everything else in the folder the module writes into: the folder is the module's own place, so
+	// a document there is the module's work even when the manifest has forgotten it (an earlier clean
+	// emptied the list before deleting - 01.12.2026).
+	if folder != "" {
+		if left, lerr := a.install.ListFolder(ctx, token, cfg.Bucket, folder, 500); lerr == nil {
+			for _, name := range left {
+				if gone[name] {
+					continue
+				}
+				key, kerr := a.install.FindDoc(ctx, token, cfg.Bucket, folder, name)
+				if kerr != nil {
+					continue
+				}
+				if derr := a.install.DeleteDoc(ctx, token, cfg.Bucket, key, true); derr != nil {
+					failed++
+					continue
+				}
+				removed++
+			}
+		}
+	}
+
 	a.sync.mu.Lock()
-	a.sync.cfg.Files = map[string]syncFile{}
+	if len(gone) >= len(a.sync.cfg.Files) {
+		a.sync.cfg.Files = map[string]syncFile{}
+	} else if len(gone) > 0 {
+		for id, f := range a.sync.cfg.Files {
+			if gone[f.Name] {
+				delete(a.sync.cfg.Files, id)
+			}
+		}
+	}
 	a.sync.cfg.LastNote = fmt.Sprintf("убрано с коллекции: %d, ошибок %d", removed, failed)
 	a.sync.cfg.LastRun = formatTime(time.Now())
 	_ = a.sync.save()
