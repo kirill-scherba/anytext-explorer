@@ -88,3 +88,38 @@ func TestTextExtension(t *testing.T) {
 		}
 	}
 }
+
+// TestLooksLikeID: a name a person types ("Dustland") must not be sent to Drive as a file id.
+func TestLooksLikeID(t *testing.T) {
+	for _, id := range []string{"1AbCdEfGhIjKlMnOpQrStUvWxYz012345", "0B1c2D3e4F5g6H7i8J9k"} {
+		if !looksLikeID(id) {
+			t.Fatalf("%q должен считаться идентификатором", id)
+		}
+	}
+	for _, name := range []string{"Dustland", "Мои документы", "a b", "", ".", "short"} {
+		if looksLikeID(name) {
+			t.Fatalf("%q не идентификатор", name)
+		}
+	}
+}
+
+// TestResolveDriveFolderByName: "Dustland" finds the folder of that name at the root of the drive.
+func TestResolveDriveFolderByName(t *testing.T) {
+	id, err := resolveDriveFolder(context.Background(), namedDrive{}, "Dustland")
+	if err != nil || id != "fld-1" {
+		t.Fatalf("id=%q err=%v", id, err)
+	}
+	if _, err := resolveDriveFolder(context.Background(), namedDrive{}, "Нет такой"); err == nil {
+		t.Fatal("отсутствующая папка найдена")
+	}
+}
+
+// namedDrive has one folder at its root.
+type namedDrive struct{ fakeDrive }
+
+func (namedDrive) List(_ context.Context, id string) ([]Entry, error) {
+	if id == "" {
+		return []Entry{{ID: "fld-1", Name: "Dustland", Dir: true}}, nil
+	}
+	return nil, nil
+}

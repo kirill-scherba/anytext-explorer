@@ -116,8 +116,12 @@
         <div class="row">
           <input id="sync-bucket" list="sync-buckets" placeholder="коллекция установки" style="min-width:200px" />
           <datalist id="sync-buckets"></datalist>
-          <input id="sync-subfolder" placeholder="папка в коллекции" style="width:160px" />
-          <input id="sync-folder" placeholder="папка на диске (пусто — корень)" style="min-width:200px" />
+          <input id="sync-subfolder" placeholder="папка внутри коллекции" title="Имя папки, которую модуль создаст в коллекции: туда ляжет текст с диска" style="width:200px" />
+          <span class="sync-folder-pick">
+            <b id="sync-folder-name">весь диск</b>
+            <button type="button" class="btn" id="sync-folder-here" title="Взять папку, в которой вы сейчас находитесь">взять текущую</button>
+            <button type="button" class="btn" id="sync-folder-root" title="Собрать со всего диска">весь диск</button>
+          </span>
         </div>
         <div class="row">
           <label class="muted small"><input type="checkbox" id="sync-on" /> обновлять само</label>

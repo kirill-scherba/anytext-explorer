@@ -1617,6 +1617,28 @@ loadState()
 
 // --- the drive as a collection ----------------------------------------------------------------
 
+// the folder of the drive the sync will read: the id and the name a person sees
+const syncPick = { id: '', name: 'весь диск' };
+
+function drawSyncPick() {
+  $('sync-folder-name').textContent = syncPick.name || 'весь диск';
+}
+
+$('sync-folder-here').addEventListener('click', () => {
+  const here = drive.path[drive.path.length - 1];
+  syncPick.id = here && here.id ? here.id : '';
+  syncPick.name = here && here.name ? here.name : 'весь диск';
+  drawSyncPick();
+  $('sync-note').textContent = 'папка взята из дерева — не забудьте Сохранить';
+});
+
+$('sync-folder-root').addEventListener('click', () => {
+  syncPick.id = '';
+  syncPick.name = 'весь диск';
+  drawSyncPick();
+  $('sync-note').textContent = 'выбран весь диск — не забудьте Сохранить';
+});
+
 // loadSync fills the block: what is chosen, what happened last time, whether a pass is running.
 async function loadSync(fillInputs) {
   try {
@@ -1629,7 +1651,9 @@ async function loadSync(fillInputs) {
     if (fillInputs) {
       $('sync-bucket').value = s.bucket || '';
       $('sync-subfolder').value = s.subfolder || 'с диска';
-      $('sync-folder').value = s.folder || '';
+      syncPick.id = s.folder || '';
+      syncPick.name = s.folder_name || (s.folder ? s.folder : 'весь диск');
+      drawSyncPick();
       $('sync-on').checked = !!s.enabled;
     }
   } catch (e) {
@@ -1661,7 +1685,8 @@ $('sync-save').addEventListener('click', async () => {
       provider: 'gdrive',
       bucket,
       subfolder: $('sync-subfolder').value.trim() || 'с диска',
-      folder: $('sync-folder').value.trim(),
+      folder: syncPick.id,
+      folder_name: syncPick.name,
     });
     $('sync-note').textContent = 'сохранено';
     await loadSync(false);

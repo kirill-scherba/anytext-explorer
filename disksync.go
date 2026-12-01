@@ -33,8 +33,10 @@ type syncConfig struct {
 	Enabled bool `json:"enabled"`
 	// Provider is the drive ("gdrive" today).
 	Provider string `json:"provider"`
-	// Folder is the drive folder to read; empty means the root of the drive.
+	// Folder is the drive folder to read, by id; empty means the root of the drive.
 	Folder string `json:"folder"`
+	// FolderName is the same folder as a person reads it ("Dustland"), for the screen.
+	FolderName string `json:"folder_name,omitempty"`
 	// Bucket is the collection of the installation that receives the text.
 	Bucket string `json:"bucket"`
 	// Subfolder is the folder inside that collection ("с диска" by default).
@@ -111,6 +113,7 @@ type SyncStatus struct {
 	Enabled    bool         `json:"enabled"`
 	Provider   string       `json:"provider,omitempty"`
 	Folder     string       `json:"folder,omitempty"`
+	FolderName string       `json:"folder_name,omitempty"`
 	Bucket     string       `json:"bucket,omitempty"`
 	Subfolder  string       `json:"subfolder,omitempty"`
 	LastRun    string       `json:"last_run,omitempty"`
@@ -136,6 +139,7 @@ func (st *syncState) status() SyncStatus {
 		Enabled:    st.cfg.Enabled,
 		Provider:   st.cfg.Provider,
 		Folder:     st.cfg.Folder,
+		FolderName: st.cfg.FolderName,
 		Bucket:     st.cfg.Bucket,
 		Subfolder:  st.cfg.Subfolder,
 		LastRun:    st.cfg.LastRun,
@@ -370,4 +374,32 @@ func (a *app) syncTicker() {
 		}
 		time.Sleep(period)
 	}
+}
+
+// looksLikeID tells a Drive file id from a name a person typed: ids are long and have no spaces.
+func looksLikeID(v string) bool {
+	if len(v) < 10 || strings.ContainsAny(v, " /\\") {
+		return false
+	}
+	for _, r := range v {
+		if !(r == '-' || r == '_' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')) {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveDriveFolder answers the id of a folder by its name: the first folder with that name under the
+// root wins, which is what a person means when typing "Dustland".
+func resolveDriveFolder(ctx context.Context, p Provider, name string) (string, error) {
+	children, err := p.List(ctx, "")
+	if err != nil {
+		return "", err
+	}
+	for _, e := range children {
+		if e.Dir && strings.EqualFold(e.Name, name) {
+			return e.ID, nil
+		}
+	}
+	return "", fmt.Errorf("папка «%s» не найдена на диске", name)
 }

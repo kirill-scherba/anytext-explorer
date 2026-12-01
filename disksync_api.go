@@ -66,7 +66,23 @@ func (a *app) syncRun(w http.ResponseWriter, r *http.Request) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
-		written, skipped, failed, err := a.runSync(ctx, p, "", cfg.Bucket, cfg.Subfolder, cfg.Folder)
+		folder := cfg.Folder
+		// A folder given by name (a person typing "Dustland" into the old field) is looked up once:
+		// Drive wants an id, and a name in that place answers 404 "File not found" (01.12.2026).
+		if folder != "" && !looksLikeID(folder) {
+			if id, rerr := resolveDriveFolder(ctx, p, folder); rerr == nil {
+				folder = id
+			} else {
+				st.mu.Lock()
+				st.lastError = "папка «" + folder + "» не найдена на диске"
+				st.cfg.LastRun = formatTime(time.Now())
+				st.cfg.LastNote = st.lastError
+				_ = st.save()
+				st.mu.Unlock()
+				return
+			}
+		}
+		written, skipped, failed, err := a.runSync(ctx, p, "", cfg.Bucket, cfg.Subfolder, folder)
 		st.mu.Lock()
 		st.cfg.LastRun = formatTime(time.Now())
 		if err != nil {
