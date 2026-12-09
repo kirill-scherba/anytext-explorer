@@ -286,3 +286,26 @@ func TestManifestIsPerSource(t *testing.T) {
 		t.Errorf("манифесты перепутаны: %+v / %+v", one.Files, two.Files)
 	}
 }
+
+// Adoption gives its own manifest, and a form that changes only the switch must not wipe it: that
+// mistake collected seventeen documents a second time on 09.12.2026.
+func TestUpsertKeepsGivenManifest(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ANYTEXT_DISKS_DIR", dir)
+	st := loadSync()
+	_ = st.upsert(syncConfig{Folder: "F1", Bucket: "todo"})
+	// Adoption: the manifest comes from the documents already in the collection.
+	_ = st.upsert(syncConfig{Folder: "F1", Bucket: "todo", Files: map[string]syncFile{
+		"A": {Name: "Акт.md", Key: "todo/с диска/Акт.md"},
+	}})
+	src, _ := st.readSource("F1")
+	if len(src.Files) != 1 {
+		t.Fatalf("манифест подключения потерян: %+v", src.Files)
+	}
+	// The form: no manifest in the request, the stored one stays.
+	_ = st.upsert(syncConfig{Folder: "F1", Bucket: "todo", Enabled: true})
+	src, _ = st.readSource("F1")
+	if len(src.Files) != 1 || !src.Enabled {
+		t.Fatalf("форма стёрла манифест: %+v", src)
+	}
+}

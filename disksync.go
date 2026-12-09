@@ -245,10 +245,22 @@ func (st *syncState) status() SyncStatus {
 func (st *syncState) upsert(in syncConfig) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	st.normalise(&in)
+	// The two defaults of a source, without touching the manifest: normalise() would give an empty
+	// map, and an empty map means "nothing was collected" instead of "the caller did not say".
+	if in.Provider == "" {
+		in.Provider = "gdrive"
+	}
+	if in.Subfolder == "" {
+		in.Subfolder = "с диска"
+	}
 	idx, cur := st.source(in.Folder)
 	if cur != nil {
-		in.Files = cur.Files
+		// A manifest given by the caller wins: adoption rebuilds it from the documents that are
+		// already in the collection. A form that only changes the place or the switch keeps the old
+		// one (nil), so the files are not read a second time.
+		if in.Files == nil {
+			in.Files = cur.Files
+		}
 		in.Added = cur.Added
 		in.LastRun, in.LastNote, in.Last = cur.LastRun, cur.LastNote, cur.Last
 		if in.Added == "" {
@@ -256,7 +268,9 @@ func (st *syncState) upsert(in syncConfig) error {
 		}
 		st.sources[idx] = in
 	} else {
-		in.Files = map[string]syncFile{}
+		if in.Files == nil {
+			in.Files = map[string]syncFile{}
+		}
 		in.Added = time.Now().UTC().Format(time.RFC3339)
 		st.sources = append(st.sources, in)
 	}

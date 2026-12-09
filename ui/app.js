@@ -269,6 +269,9 @@ const EN_STATIC = {
  "Изменить": "Change",
  "Собрать сейчас": "Collect now",
  "Перечитать": "Read again",
+ "Эта папка уже собиралась в «{bucket}» → «{sub}»: документов {matched} из {total}": "This folder was already collected into «{bucket}» → «{sub}»: {matched} of {total} documents",
+ "Подключить": "Connect",
+ "подключено: документов {n}": "connected: {n} documents",
  "Папка в коллекции": "A folder in a collection",
  "Добавить папку в коллекцию": "Add a folder to a collection",
  "Текст документов уйдёт в коллекцию установки, оригиналы останутся на Диске. Повторный сбор не читает то, что не менялось.": "The text of the documents goes into a collection of the installation, the originals stay on the Drive. A second pass does not read what has not changed.",
@@ -1813,8 +1816,12 @@ function drawSourceLine() {
       ? t('Добавить папку «{name}» в коллекцию', { name: here.name })
       : t('Добавить весь диск в коллекцию');
     box.className = 'drive-source empty-source';
-    box.innerHTML = '<button class="btn accent" id="src-add">' + esc(label) + '</button>';
+    box.innerHTML = '<button class="btn accent" id="src-add">' + esc(label) + '</button>' +
+      '<div class="src-adopt" id="src-adopt"></div>';
     $('src-add').onclick = () => sourceForm(null);
+    // The record of what was collected can be lost (the single-source file of 0.6.0 did exactly
+    // that), so before offering to collect a folder again the module looks for its documents.
+    lookForAdoption(here.id, here.name);
     return;
   }
 
@@ -1853,6 +1860,59 @@ function drawSourceLine() {
 
   if ($('src-update')) $('src-update').onclick = () => runSource(src.folder);
   if ($('src-edit')) $('src-edit').onclick = () => sourceForm(src);
+}
+
+// looked remembers what the module found per drive folder, so moving up and down the tree does not
+// scan the collections again.
+const looked = {};
+
+function lookForAdoption(folderID, folderName) {
+  const box = $('src-adopt');
+  if (!box) return;
+  if (!folderID) {
+    box.innerHTML = '';
+    return;
+  }
+  const render = (candidates) => {
+    const el = $('src-adopt');
+    if (!el) return;
+    if (!candidates || !candidates.length) {
+      el.innerHTML = '';
+      return;
+    }
+    const c = candidates[0];
+    el.innerHTML = '<div class="src-line">' +
+      '<span class="src-text">' +
+      esc(t('Эта папка уже собиралась в «{bucket}» → «{sub}»: документов {matched} из {total}',
+        { bucket: c.bucket_name || c.bucket, sub: c.subfolder, matched: c.matched, total: c.total })) +
+      '</span><span class="src-actions"><button class="btn" id="src-adopt-go">' + esc(t('Подключить')) + '</button></span></div>';
+    $('src-adopt-go').onclick = () => adoptFolder(c, folderID, folderName);
+  };
+  if (looked[folderID]) {
+    render(looked[folderID]);
+    return;
+  }
+  render([]);
+  api('api/disksync/look?folder=' + encodeURIComponent(folderID))
+    .then((data) => {
+      looked[folderID] = data.candidates || [];
+      render(looked[folderID]);
+    })
+    .catch(() => { looked[folderID] = []; });
+}
+
+// adoptFolder connects a folder to the collection that already holds its documents: no second pass,
+// no duplicates, and the line becomes the normal one with «Собрать сейчас» and «Изменить».
+async function adoptFolder(candidate, folderID, folderName) {
+  try {
+    const r = await postJSON('api/disksync/adopt', {
+      folder: folderID, folder_name: folderName, bucket: candidate.bucket, subfolder: candidate.subfolder,
+    });
+    toast(t('подключено: документов {n}', { n: r.adopted }), 'good');
+    await driveStatus();
+  } catch (e) {
+    toast(e.message, 'bad');
+  }
 }
 
 // runSource starts a pass and follows it: the line shows the files read, and the collection is read
