@@ -492,9 +492,21 @@ select:focus, textarea:focus { outline: none; border-color: var(--accent); }
 
 /* The drive as a collection: a small block under the drive tree, because it is a setting, not the
    main subject of the screen. */
-.syncbox { margin: 18px 0 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
-.syncbox-head { display: flex; align-items: baseline; gap: 8px; }
-.syncbox-head .muted { font-size: 12px; }
-.syncbox-hint { font-size: 12px; margin: 4px 0 8px; }
-.syncbox .row { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
-.syncbox .small { font-size: 12px; }
+
+/* The source line: one sentence and the button that changes it. It sits between the breadcrumbs and
+   the files, because that is where a person's question "does this folder go anywhere?" is asked. */
+.drive-source { margin: 0 0 10px; }
+.drive-source.empty-source { display: flex; }
+.src-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.src-text { font-size: 13.5px; }
+.src-actions { display: flex; gap: 8px; margin-left: auto; }
+.src-detail { color: var(--dim); font-size: 12px; margin-top: 4px; }
+.form dt { color: var(--dim); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.6px; margin-top: 12px; }
+.form dd { margin: 4px 0 0; }
+.form select, .form input[type="text"], .form input:not([type]) {
+  background: var(--bg-soft); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; min-width: 260px;
+}
+.form .hint { display: block; color: var(--dim); font-size: 11.5px; margin-top: 4px; }
+.form label.check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.form input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }

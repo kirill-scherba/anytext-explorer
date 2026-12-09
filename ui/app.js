@@ -255,7 +255,35 @@ const EN_STATIC = {
  "описано моделью": "described by a model",
  "архив готов": "the archive is ready",
  "нет текста": "no text",
- "пусто": "empty"
+ "пусто": "empty",
+ "Добавить папку «{name}» в коллекцию": "Add the folder «{name}» to a collection",
+ "Добавить весь диск в коллекцию": "Add the whole drive to a collection",
+ "Папка «{name}» → коллекция «{bucket}»": "Folder «{name}» → collection «{bucket}»",
+ "Папка «{name}» → коллекция «{bucket}», папка «{sub}»": "Folder «{name}» → collection «{bucket}», folder «{sub}»",
+ "Собирается вместе с «{name}» → коллекция «{bucket}»": "Collected together with «{name}» → collection «{bucket}»",
+ "читаю диск… {done} из {total}": "reading the drive… {done} of {total}",
+ "обновляется сама": "refreshes by itself",
+ "обновляется вручную": "refreshed by hand",
+ "документов: {n}": "documents: {n}",
+ "последний сбор: {when}": "last pass: {when}",
+ "Изменить": "Change",
+ "Собрать сейчас": "Collect now",
+ "Перечитать": "Read again",
+ "Папка в коллекции": "A folder in a collection",
+ "Добавить папку в коллекцию": "Add a folder to a collection",
+ "Текст документов уйдёт в коллекцию установки, оригиналы останутся на Диске. Повторный сбор не читает то, что не менялось.": "The text of the documents goes into a collection of the installation, the originals stay on the Drive. A second pass does not read what has not changed.",
+ "папка на Диске": "folder on the Drive",
+ "коллекция": "collection",
+ "папка в коллекции": "folder in the collection",
+ "сюда лягут тексты — папка создастся, если её нет": "the texts land here — the folder is created when it is not there",
+ "обновление": "refresh",
+ "раз в сутки, само": "once a day, by itself",
+ "Убрать из коллекции": "Remove from the collection",
+ "Добавить": "Add",
+ "добавлено в коллекцию «{bucket}»": "added to the collection «{bucket}»",
+ "Убрать «{name}» из коллекции «{bucket}»?\n\nДокументы, собранные из этой папки, будут удалены из коллекции. Оригиналы на Диске останутся.": "Remove «{name}» from the collection «{bucket}»?\n\nThe documents collected from this folder will be deleted from the collection. The originals stay on the Drive.",
+ "убрано документов: {n}": "documents removed: {n}",
+ ", ошибок: {n}": ", failures: {n}",
 };
 
 function t(text, values) {
@@ -1453,6 +1481,12 @@ function setMode(mode) {
   $('more').hidden = true
   $('bulkbar').hidden = true
   document.querySelector('.toolbar').hidden = drives
+  // The header's collection buttons add files, reload a collection and scan it: none of the three
+  // means anything while the person looks at a drive (09.12.2026).
+  for (const id of ['btn-upload', 'btn-refresh', 'btn-scan', 'collection-name']) {
+    const el = $(id)
+    if (el) el.hidden = drives
+  }
   $('preview').hidden = true
   document.querySelector('.shell').classList.remove('with-preview')
   // The section travels in the address: a reload, a bookmark or a link to the drives keeps the
@@ -1461,11 +1495,7 @@ function setMode(mode) {
     const target = drives ? '#drives' : '#collections'
     if (location.hash !== target) history.replaceState(null, '', target)
   } catch (e) { /* an older browser: the section still switches */ }
-  if (drives) {
-    loadDrives()
-    loadSync(true)
-    fillBuckets()
-  }
+  if (drives) loadDrives()
 }
 
 async function loadDrives() {
@@ -1482,7 +1512,10 @@ async function loadDrives() {
     drive.note = e.message
   }
   drawDrives()
-  if (drive.connected) await openDrive()
+  if (drive.connected) {
+    await driveStatus()
+    await openDrive()
+  }
 }
 
 function drawDrives() {
@@ -1513,7 +1546,7 @@ function drawDrives() {
   }
 
   head.innerHTML = '<span class="who">' + esc(drive.account || t('подключено')) + '</span>' +
-    '<button class="btn" id="drive-refresh">' + esc(t('Обновить')) + '</button>'
+    '<button class="btn" id="drive-refresh">' + esc(t('Перечитать')) + '</button>'
   $('drive-refresh').onclick = () => openDrive()
 
   crumbs.innerHTML = drive.path.map((p, i) =>
@@ -1578,6 +1611,7 @@ async function openDrive() {
   } finally {
     drive.loading = false
     drawDrives()
+    drawSourceLine()
   }
 }
 
@@ -1717,7 +1751,6 @@ document.querySelectorAll('#mode button').forEach((b) => {
 if (location.hash === '#drives') setMode('drives')
 
 // The last line of the file: nothing else waits for it.
-loadSync(true)
 translateStatic()
 
 startOptions()
@@ -1725,194 +1758,206 @@ startOptions()
 loadState()
 
 
-// --- the drive as a collection ----------------------------------------------------------------
+// --- a folder of the drive feeds a collection ------------------------------------------------
 
-// the folder of the drive the sync will read: the id and the name a person sees
-const syncPick = { id: '', name: 'весь диск' };
+// The whole feature is one sentence under the breadcrumbs: this folder is (or is not) feeding a
+// collection, and here is the button that says so. The form appears only when a person asks for it,
+// because a form standing open at the bottom of a file list is a form nobody reads (09.12.2026).
 
-function drawSyncPick() {
-  $('sync-folder-name').textContent = syncPick.name || t('весь диск');
+const drives = { status: null };
+
+// driveStatus reads the list of what is added and redraws the line. It is called when the section
+// opens, after every change, and while a pass runs.
+async function driveStatus() {
+  try {
+    drives.status = await api('api/disksync');
+  } catch (e) {
+    drives.status = { sources: [] };
+  }
+  drawSourceLine();
+  return drives.status;
 }
 
-$('sync-folder-here').addEventListener('click', () => {
-  const here = drive.path[drive.path.length - 1];
-  syncPick.id = here && here.id ? here.id : '';
-  syncPick.name = here && here.name ? here.name : 'весь диск';
-  drawSyncPick();
-  $('sync-note').textContent = t('папка взята из дерева — не забудьте Сохранить');
-});
+// sourceOf answers the source of a folder, or the nearest one above it: a folder inside an added
+// folder is collected together with it, and the screen must say so instead of offering to add it again.
+function sourceOf(folderID) {
+  const list = (drives.status && drives.status.sources) || [];
+  const own = list.find((s) => s.folder === folderID) || null;
+  if (own) return { source: own, own: true };
+  for (let i = drive.path.length - 2; i >= 0; i--) {
+    const above = list.find((s) => s.folder === drive.path[i].id);
+    if (above) return { source: above, own: false };
+  }
+  return { source: null, own: false };
+}
 
-$('sync-folder-root').addEventListener('click', () => {
-  syncPick.id = '';
-  syncPick.name = 'весь диск';
-  drawSyncPick();
-  $('sync-note').textContent = t('выбран весь диск — не забудьте Сохранить');
-});
+function bucketTitle(id) {
+  const c = (state.collections || []).find((b) => b.id === id);
+  return c && c.name ? c.name : id;
+}
 
-// loadSync fills the block: what is chosen, what happened last time, whether a pass is running.
-// syncBusy locks the block while a pass runs: two passes at once write the same folder twice.
-function syncBusy(on) {
-  for (const id of ['sync-run', 'sync-clean', 'sync-folder-here', 'sync-folder-root', 'sync-on']) {
-    const el = $(id);
-    if (el) el.disabled = on;
+function drawSourceLine() {
+  const box = $('drive-source');
+  if (!box) return;
+  if (!drive.connected) {
+    box.innerHTML = '';
+    return;
+  }
+  const here = drive.path[drive.path.length - 1] || { id: '', name: 'Диск' };
+  const found = sourceOf(here.id);
+  const src = found.source;
+  const running = (drives.status && drives.status.running && drives.status.folder === (src && src.folder)) || false;
+
+  if (!src) {
+    const label = here.id
+      ? t('Добавить папку «{name}» в коллекцию', { name: here.name })
+      : t('Добавить весь диск в коллекцию');
+    box.className = 'drive-source empty-source';
+    box.innerHTML = '<button class="btn accent" id="src-add">' + esc(label) + '</button>';
+    $('src-add').onclick = () => sourceForm(null);
+    return;
+  }
+
+  box.className = 'drive-source';
+  let line = '';
+  if (found.own) {
+    line = src.subfolder
+      ? t('Папка «{name}» → коллекция «{bucket}», папка «{sub}»',
+          { name: src.folder_name || here.name, bucket: bucketTitle(src.bucket), sub: src.subfolder })
+      : t('Папка «{name}» → коллекция «{bucket}»',
+          { name: src.folder_name || here.name, bucket: bucketTitle(src.bucket) });
+  } else {
+    const parent = drive.path.find((p) => p.id === src.folder);
+    line = t('Собирается вместе с «{name}» → коллекция «{bucket}»',
+      { name: parent ? parent.name : (src.folder_name || ''), bucket: bucketTitle(src.bucket) });
+  }
+  let detail = '';
+  if (running) {
+    detail = t('читаю диск… {done} из {total}', { done: drives.status.done || 0, total: drives.status.total || 0 });
+  } else {
+    const parts = [src.enabled ? t('обновляется сама') : t('обновляется вручную')];
+    if (src.documents) parts.push(t('документов: {n}', { n: src.documents }));
+    if (src.last_run) parts.push(t('последний сбор: {when}', { when: src.last_run }));
+    detail = parts.join(' · ');
+  }
+  if (src.last_error) detail += ' · ' + src.last_error;
+
+  const buttons = [];
+  if (found.own) {
+    buttons.push('<button class="btn" id="src-update"' + (running ? ' disabled' : '') + '>' + esc(t('Собрать сейчас')) + '</button>');
+    buttons.push('<button class="btn" id="src-edit">' + esc(t('Изменить')) + '</button>');
+  }
+  box.innerHTML = '<div class="src-line"><span class="src-text">' + esc(line) + '</span>' +
+    '<span class="src-actions">' + buttons.join('') + '</span></div>' +
+    '<div class="src-detail">' + esc(detail) + '</div>';
+
+  if ($('src-update')) $('src-update').onclick = () => runSource(src.folder);
+  if ($('src-edit')) $('src-edit').onclick = () => sourceForm(src);
+}
+
+// runSource starts a pass and follows it: the line shows the files read, and the collection is read
+// again when the pass ends, because the folder list counts what the pass brought.
+async function runSource(folder) {
+  try {
+    await postJSON('api/disksync/run', { folder });
+    watchSource();
+  } catch (e) {
+    toast(e.message, 'bad');
   }
 }
 
-// syncProgress is the line under the title while a pass runs: how many files are read, and when they
-// are all read, that the installation is now putting them into the search (01.12.2026).
-function syncProgress(s) {
-  if (!s.total) return t('идёт сбор: читаю список файлов…');
-  const done = s.done || 0;
-  const tail = done >= s.total ? t(' · читаю в поиск') : '';
-  return t('идёт сбор: {done} из {total}', { done: done, total: s.total }) + tail;
-}
-
-// syncNote says what the last pass did, in the language of the reader. The server keeps the numbers
-// (SyncLast) and a sentence of its own for the journal; the window writes the sentence a person reads
-// (01.12.2026).
-function syncNote(s) {
-  const last = s.last || {};
-  if (last.kind === 'sync') {
-    let line = t('с диска: записано {written}, пропущено {skipped}, ошибок {failed}', {
-      written: last.written || 0, skipped: last.skipped || 0, failed: last.failed || 0,
-    });
-    if (last.index_running) line += t('; индексация уже идёт');
-    else if (last.index_error) line += t('; проиндексировать не удалось: {error}', { error: last.index_error });
-    else if (last.indexed || last.written) line += t('; в поиске: {indexed}', { indexed: last.indexed || 0 });
-    return line;
-  }
-  if (last.kind === 'clean') {
-    let line = t('убрано с коллекции: {removed}, ошибок {failed}', {
-      removed: last.removed || 0, failed: last.failed || 0,
-    });
-    if (last.folder_removed) line += t(', папка «{name}» убрана', { name: last.folder_name || s.subfolder || '' });
-    return line;
-  }
-  if (last.kind === 'error') return t('прервано: ') + (last.error || '');
-  return s.last_note || s.last_error || '';
-}
-
-// watchSync follows a pass to its end: one request every 1.5 s is cheaper than a person wondering
-// whether the button worked.
-let syncWatch = null;
-function watchSync() {
-  if (syncWatch) return;
-  syncBusy(true);
-  syncWatch = setInterval(async () => {
+let sourceWatch = null;
+function watchSource() {
+  if (sourceWatch) return;
+  sourceWatch = setInterval(async () => {
     const s = await api('api/disksync').catch(() => null);
     if (!s) return;
-    if (s.running) {
-      $('sync-line').textContent = syncProgress(s);
-      return;
-    }
-    clearInterval(syncWatch);
-    syncWatch = null;
-    syncBusy(false);
-    await loadSync(false);
-    // The collection has new documents, and the left column counts them by folder: a folder that
-    // appeared during the pass is invisible until the list is read again, and a person should not have
-    // to click the collection to see what the pass brought (01.12.2026).
+    drives.status = s;
+    drawSourceLine();
+    if (s.running) return;
+    clearInterval(sourceWatch);
+    sourceWatch = null;
     await reload();
+    await loadState();
+    drawSourceLine();
   }, 1500);
 }
 
-async function loadSync(fillInputs) {
-  try {
-    const s = await api('api/disksync');
-    const line = s.configured
-      ? (s.running ? syncProgress(s)
-        : (s.last_run ? t('последний сбор: ') + s.last_run : t('ещё не собирали')))
-      : t('не настроено');
-    $('sync-line').textContent = line + (!s.running && s.documents ? t(' · документов: ') + s.documents : '');
-    // A pass started by the schedule, or by a click before the window was reloaded, is followed too.
-    if (s.running) watchSync();
-    $('sync-note').textContent = syncNote(s);
-    if (fillInputs) {
-      $('sync-bucket').value = s.bucket || '';
-      $('sync-subfolder').value = s.subfolder || 'с диска';
-      syncPick.id = s.folder || '';
-      syncPick.name = s.folder_name || (s.folder ? s.folder : t('весь диск'));
-      drawSyncPick();
-      $('sync-on').checked = !!s.enabled;
-    }
-  } catch (e) {
-    $('sync-line').textContent = t('состояние не прочитано: ') + (e.message || e);
-  }
-}
-
-// fillBuckets offers the collections of the installation in the datalist.
-function fillBuckets() {
-  const list = $('sync-buckets');
-  list.innerHTML = '';
-  for (const c of state.collections || []) {
-    const o = document.createElement('option');
-    o.value = c.id;
-    o.label = c.name || c.id;
-    list.appendChild(o);
-  }
-}
-
-$('sync-save').addEventListener('click', async () => {
-  const bucket = $('sync-bucket').value.trim();
-  if (!bucket) {
-    $('sync-note').textContent = t('укажите коллекцию установки');
+// sourceForm is the only place a folder is added or changed: one window, two fields, one button.
+function sourceForm(src) {
+  const here = drive.path[drive.path.length - 1] || { id: '', name: 'Диск' };
+  const folderID = src ? src.folder : (here.id || '');
+  const folderName = src ? (src.folder_name || here.name) : here.name;
+  const collections = state.collections || [];
+  if (!collections.length) {
+    toast(t('в этой установке нет коллекций'), 'bad');
     return;
   }
+  const options = collections.map((b) =>
+    '<option value="' + esc(b.id) + '"' + (src && src.bucket === b.id ? ' selected' : '') + '>' +
+    esc(b.name || b.id) + (b.name && b.name !== b.id ? ' (' + esc(b.id) + ')' : '') + '</option>').join('');
+  const sub = src ? src.subfolder : (here.id ? here.name : 'с диска');
+
+  openModal(src ? t('Папка в коллекции') : t('Добавить папку в коллекцию'),
+    '<p class="muted">' + esc(t('Текст документов уйдёт в коллекцию установки, оригиналы останутся на Диске. Повторный сбор не читает то, что не менялось.')) + '</p>' +
+    '<dl class="form">' +
+    '<dt>' + esc(t('папка на Диске')) + '</dt><dd><b>' + esc(folderName || t('весь диск')) + '</b></dd>' +
+    '<dt>' + esc(t('коллекция')) + '</dt><dd><select id="src-bucket">' + options + '</select></dd>' +
+    '<dt>' + esc(t('папка в коллекции')) + '</dt><dd><input id="src-sub" value="' + esc(sub) + '" />' +
+    '<span class="hint">' + esc(t('сюда лягут тексты — папка создастся, если её нет')) + '</span></dd>' +
+    '<dt>' + esc(t('обновление')) + '</dt><dd><label class="check"><input type="checkbox" id="src-on"' +
+    (src && src.enabled ? ' checked' : '') + ' /> ' + esc(t('раз в сутки, само')) + '</label></dd>' +
+    '</dl>',
+    [
+      { label: t('Отмена'), onClick: closeModal },
+      ...(src ? [{ label: t('Убрать из коллекции'), kind: 'danger', onClick: () => removeSource(src) }] : []),
+      { label: src ? t('Сохранить') : t('Добавить'), kind: 'accent', onClick: () => saveSource(folderID, folderName, !!src) },
+    ]);
+}
+
+async function saveSource(folderID, folderName, editing) {
+  const bucket = $('src-bucket').value;
+  const subfolder = $('src-sub').value.trim() || 'с диска';
+  const enabled = $('src-on').checked;
+  closeModal();
   try {
     await postJSON('api/disksync', {
-      enabled: $('sync-on').checked,
       provider: 'gdrive',
+      folder: folderID,
+      folder_name: folderName,
       bucket,
-      subfolder: $('sync-subfolder').value.trim() || 'с диска',
-      folder: syncPick.id,
-      folder_name: syncPick.name,
+      subfolder,
+      enabled,
     });
-    $('sync-note').textContent = t('сохранено');
-    await loadSync(false);
+    await driveStatus();
+    // One button does both: the choice is stored and the first pass starts at once. A person who
+    // pressed "Добавить" expects the documents to appear, not to press a second button.
+    await runSource(folderID);
+    if (!editing) toast(t('добавлено в коллекцию «{bucket}»', { bucket: bucketTitle(bucket) }), 'good');
   } catch (e) {
-    $('sync-note').textContent = e.message || String(e);
+    toast(e.message, 'bad');
   }
-});
+}
 
-$('sync-run').addEventListener('click', async () => {
-  syncBusy(true);
-  $('sync-line').textContent = t('идёт сбор: читаю список файлов…');
-  $('sync-note').textContent = t('текст документов идёт в коллекцию, затем установка читает их в поиск');
+async function removeSource(src) {
+  const answer = confirm(t('Убрать «{name}» из коллекции «{bucket}»?\n\nДокументы, собранные из этой папки, будут удалены из коллекции. Оригиналы на Диске останутся.',
+    { name: src.folder_name || src.folder, bucket: bucketTitle(src.bucket) }));
+  if (!answer) return;
+  closeModal();
   try {
-    const r = await postJSON('api/disksync/run', {});
-    if (r.error) {
-      $('sync-note').textContent = r.error;
-      syncBusy(false);
-      return;
-    }
-    watchSync();
-  } catch (e) {
-    $('sync-note').textContent = e.message || String(e);
-    syncBusy(false);
-  }
-});
-
-$('sync-clean').addEventListener('click', async () => {
-  if (!confirm(t('Удалить из коллекции всё, что собрано с диска? Оригиналы на диске останутся, а документы в коллекции — нет.'))) return;
-  $('sync-note').textContent = t('убираю…');
-  syncBusy(true);
-  try {
-    const r = await postJSON('api/disksync/clean', {});
-    if (r.error) {
-      $('sync-note').textContent = r.error;
-      return;
-    }
-    $('sync-note').textContent = t('убрано: ') + r.removed + (r.failed ? t(', ошибок: ') + r.failed : '');
-    await loadSync(false);
+    const r = await postJSON('api/disksync/remove', { folder: src.folder });
+    toast(t('убрано документов: {n}', { n: r.removed }) + (r.failed ? t(', ошибок: {n}', { n: r.failed }) : ''),
+      r.failed ? 'bad' : 'good');
+    await driveStatus();
     await reload();
     await loadState();
   } catch (e) {
-    $('sync-note').textContent = e.message || String(e);
-  } finally {
-    syncBusy(false);
+    toast(e.message, 'bad');
   }
-});
+}
 
+// postJSON is the module's own POST: api() answers with the parsed body of any method.
+// postJSON is the module's own POST: api() answers with the parsed body of any method.
 // postJSON is the module's own POST: api() answers with the parsed body of any method.
 async function postJSON(path, body) {
   const res = await fetch(path, {

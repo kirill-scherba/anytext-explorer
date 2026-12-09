@@ -7,6 +7,8 @@ package main
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -150,5 +152,137 @@ func TestDocKey(t *testing.T) {
 	}
 	if _, err := app.install.DocKey(context.Background(), "", "docs", "/elsewhere/\u0444\u0430\u0439\u043b.md"); err == nil {
 		t.Fatal("\u0444\u0430\u0439\u043b \u0432\u043d\u0435 \u043a\u043e\u043b\u043b\u0435\u043a\u0446\u0438\u0438 \u043f\u043e\u043b\u0443\u0447\u0438\u043b \u043a\u043b\u044e\u0447")
+	}
+}
+
+// ─── the sources of a drive: a list, not one choice ─────────────────────────
+
+// writeSync puts a file where loadSync looks for it.
+func writeSync(t *testing.T, dir, body string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sync.json"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A file written before 0.7.0 holds one source at the top level. It has to become the first entry of
+// the list, with the manifest of what that pass brought - otherwise a person loses the documents that
+// are already in the collection.
+func TestLoadSyncMigratesTheSingleSource(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ANYTEXT_DISKS_DIR", dir)
+	writeSync(t, dir, `{"enabled":true,"provider":"gdrive","folder":"F1","folder_name":"Dustland",
+		"bucket":"todo","subfolder":"с диска","files":{"A":{"name":"Акт.md","key":"todo/с диска/Акт.md"}}}`)
+
+	st := loadSync()
+	if len(st.sources) != 1 {
+		t.Fatalf("ожидался один источник, получено %d", len(st.sources))
+	}
+	src := st.sources[0]
+	if src.Folder != "F1" || src.Bucket != "todo" || !src.Enabled {
+		t.Errorf("источник разобран неверно: %+v", src)
+	}
+	if _, ok := src.Files["A"]; !ok {
+		t.Error("манифест потерян при переносе")
+	}
+}
+
+// Adding a second folder must not touch the first: that was the whole complaint about the old form.
+func TestUpsertKeepsOtherSources(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ANYTEXT_DISKS_DIR", dir)
+	st := loadSync()
+	if err := st.upsert(syncConfig{Folder: "F1", FolderName: "Dustland", Bucket: "todo", Subfolder: "с диска"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.upsert(syncConfig{Folder: "F2", FolderName: "images", Bucket: "images", Subfolder: "с диска"}); err != nil {
+		t.Fatal(err)
+	}
+	status := st.status()
+	if len(status.Sources) != 2 {
+		t.Fatalf("ожидалось два источника: %+v", status.Sources)
+	}
+	if status.Sources[0].Bucket != "todo" || status.Sources[1].Bucket != "images" {
+		t.Errorf("источники перепутаны: %+v", status.Sources)
+	}
+}
+
+// Changing the place of an existing folder keeps its manifest: the documents are already there, and a
+// second pass must not read them all again.
+func TestUpsertKeepsManifest(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ANYTEXT_DISKS_DIR", dir)
+	st := loadSync()
+	if err := st.upsert(syncConfig{Folder: "F1", Bucket: "todo", Subfolder: "с диска"}); err != nil {
+		t.Fatal(err)
+	}
+	st.setFile("F1", "A", syncFile{Name: "Акт.md", Key: "todo/с диска/Акт.md"})
+	if err := st.upsert(syncConfig{Folder: "F1", Bucket: "todo", Subfolder: "с диска", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	src, ok := st.readSource("F1")
+	if !ok || len(src.Files) != 1 || !src.Enabled {
+		t.Fatalf("после изменения настройки потерян манифест или флаг: %+v", src)
+	}
+}
+
+// Removing one folder forgets only it; the other keeps its manifest.
+func TestRemoveTakesOneSourceOnly(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ANYTEXT_DISKS_DIR", dir)
+	st := loadSync()
+	_ = st.upsert(syncConfig{Folder: "F1", Bucket: "todo"})
+	_ = st.upsert(syncConfig{Folder: "F2", Bucket: "images"})
+	st.setFile("F1", "A", syncFile{Name: "Акт.md"})
+	st.setFile("F2", "B", syncFile{Name: "План.md"})
+
+	gone, ok := st.remove("F1")
+	if !ok || gone.Folder != "F1" {
+		t.Fatalf("источник не удалён: %+v", gone)
+	}
+	if _, still := st.readSource("F1"); still {
+		t.Error("удалённый источник остался в списке")
+	}
+	if src, still := st.readSource("F2"); !still || len(src.Files) != 1 {
+		t.Error("чужой источник пострадал при удалении")
+	}
+	// And the list is what a restart reads.
+	if again := loadSync(); len(again.sources) != 1 || again.sources[0].Folder != "F2" {
+		t.Errorf("после перезапуска список неверен: %+v", again.sources)
+	}
+}
+
+// The file on disk keeps the new shape, so a restart does not migrate anything.
+func TestSaveWritesTheList(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ANYTEXT_DISKS_DIR", dir)
+	st := loadSync()
+	_ = st.upsert(syncConfig{Folder: "F1", Bucket: "todo"})
+	data, err := os.ReadFile(filepath.Join(dir, "sync.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"sources"`) {
+		t.Errorf("файл записан в старом виде: %s", data)
+	}
+}
+
+// A pass remembers what it wrote per source: two folders with files of the same name must not fight
+// over one manifest entry.
+func TestManifestIsPerSource(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ANYTEXT_DISKS_DIR", dir)
+	st := loadSync()
+	_ = st.upsert(syncConfig{Folder: "F1", Bucket: "todo"})
+	_ = st.upsert(syncConfig{Folder: "F2", Bucket: "images"})
+	st.setFile("F1", "A", syncFile{Name: "Акт.md", Chars: 10})
+	st.setFile("F2", "A", syncFile{Name: "Акт.md", Chars: 99})
+	one, _ := st.readSource("F1")
+	two, _ := st.readSource("F2")
+	if one.Files["A"].Chars != 10 || two.Files["A"].Chars != 99 {
+		t.Errorf("манифесты перепутаны: %+v / %+v", one.Files, two.Files)
 	}
 }
