@@ -303,11 +303,14 @@ func (in *Install) UploadTo(ctx context.Context, token, bucket, folder, name str
 
 // Move renames or moves the file of one document. An empty folder means the same folder, an empty
 // name means the same name.
-func (in *Install) Move(ctx context.Context, token, bucket, doc, folder, name string) (map[string]any, error) {
+func (in *Install) Move(ctx context.Context, token, bucket, doc, folder, name, toBucket string) (map[string]any, error) {
 	var out map[string]any
-	if err := in.command(ctx, token, "file.move", map[string]any{
-		"bucket": bucket, "doc": doc, "folder": folder, "name": name,
-	}, &out); err != nil {
+	args := map[string]any{"bucket": bucket, "doc": doc, "folder": folder, "name": name}
+	// A document may move to another collection: the core moves the bytes and the index with them.
+	if toBucket != "" && toBucket != bucket {
+		args["to_bucket"] = toBucket
+	}
+	if err := in.command(ctx, token, "file.move", args, &out); err != nil {
 		return nil, err
 	}
 	return out, nil

@@ -271,6 +271,10 @@ const EN_STATIC = {
  "Перечитать": "Read again",
  "Эта папка уже собиралась в «{bucket}» → «{sub}»: документов {matched} из {total}": "This folder was already collected into «{bucket}» → «{sub}»: {matched} of {total} documents",
  "Подключить": "Connect",
+ "имя": "name",
+ "корень коллекции": "the collection's root",
+ "Ссылка переезжает текстом: страница заново не читается.": "A link moves as text: the page is not read again.",
+ "Файл переносится вместе с описанием и расшифровкой, если они были.": "The file moves with its description and transcript, when there were any.",
  "подключено: документов {n}": "connected: {n} documents",
  "Папка в коллекции": "A folder in a collection",
  "Добавить папку в коллекцию": "Add a folder to a collection",
@@ -1114,21 +1118,53 @@ function renameDoc(doc) {
   openModal('Переименовать', '<p>Новое имя файла в папке ' + esc(doc.folder) + '</p>' +
     '<input id="f-name" value="' + esc(doc.name) + '" />', [
     { label: 'Отмена', onClick: () => closeModal() },
-    { label: 'Переименовать', kind: 'primary', onClick: () => submitMove(doc, doc.folder, $('f-name').value) },
+    { label: 'Переименовать', kind: 'primary', onClick: () => submitMove(doc, { folder: doc.folder, name: $('f-name').value }) },
   ])
 }
 
+// moveDoc asks where the document goes: another folder, another collection, or both. A link has no
+// file, so it has no folder - the collection and the name are the whole question (11.12.2026).
 function moveDoc(doc) {
-  const folders = collectionFolders()
-  const options = folders.map((f) =>
-    '<option value="' + esc(f) + '"' + (f === doc.folder ? ' selected' : '') + '>' + esc(f) + '</option>').join('')
-  openModal('Переместить', '<p>Куда положить ' + esc(doc.name) + '</p>' +
-    '<select id="f-folder">' + options + '</select>' +
-    '<p>Новое имя можно изменить здесь же.</p>' +
-    '<input id="f-name" value="' + esc(doc.name) + '" />', [
-    { label: 'Отмена', onClick: () => closeModal() },
-    { label: 'Переместить', kind: 'primary', onClick: () => submitMove(doc, $('f-folder').value, $('f-name').value) },
-  ])
+  const isLink = doc.kind === 'link'
+  const collections = (state.collections || []).map((b) =>
+    '<option value="' + esc(b.id) + '"' + (b.id === doc.bucket ? ' selected' : '') + '>' +
+    esc(b.name || b.id) + '</option>').join('')
+  openModal(t('Переместить'),
+    '<dl class="form">' +
+    '<dt>' + esc(t('коллекция')) + '</dt><dd><select id="m-bucket">' + collections + '</select></dd>' +
+    (isLink ? '' : '<dt>' + esc(t('папка в коллекции')) + '</dt><dd><select id="m-folder"></select></dd>') +
+    '<dt>' + esc(t('имя')) + '</dt><dd><input id="m-name" value="' + esc(doc.name) + '" /></dd>' +
+    '</dl>' +
+    (isLink ? '<p class="hint">' + esc(t('Ссылка переезжает текстом: страница заново не читается.')) + '</p>' : '') +
+    '<p class="hint">' + esc(t('Файл переносится вместе с описанием и расшифровкой, если они были.')) + '</p>',
+    [
+      { label: t('Отмена'), onClick: () => closeModal() },
+      { label: t('Переместить'), kind: 'accent', onClick: () => submitMove(doc) },
+    ])
+  fillMoveFolders(doc, doc.bucket)
+  if ($('m-bucket')) $('m-bucket').onchange = () => fillMoveFolders(doc, $('m-bucket').value)
+}
+
+// fillMoveFolders fills the folder list of the chosen collection: its roots, plus the folders its
+// documents already live in (asking the installation for that collection's listing once).
+async function fillMoveFolders(doc, bucketID) {
+  const sel = $('m-folder')
+  if (!sel) return
+  const folders = new Set()
+  const b = (state.collections || []).find((x) => x.id === bucketID)
+  for (const f of (b && b.folders) || []) folders.add(f)
+  if (bucketID === state.bucket) {
+    for (const d of state.files) if (d.folder && d.kind !== 'link') folders.add(d.folder)
+  } else {
+    try {
+      const list = await api('api/files?bucket=' + encodeURIComponent(bucketID))
+      for (const d of (list.documents || [])) if (d.folder && d.kind !== 'link') folders.add(d.folder)
+    } catch (e) { /* the roots of the collection are enough to move a file into it */ }
+  }
+  const list = [...folders].sort((a, z) => a.localeCompare(z, 'ru'))
+  sel.innerHTML = list.length
+    ? list.map((f) => '<option value="' + esc(f) + '"' + (f === doc.folder ? ' selected' : '') + '>' + esc(f) + '</option>').join('')
+    : '<option value="">' + esc(t('корень коллекции')) + '</option>'
 }
 
 // collectionFolders answers the folders a file of this collection may live in: the collection's own
@@ -1143,16 +1179,27 @@ function collectionFolders() {
   return [...out].sort((a, b) => a.localeCompare(b, 'ru'))
 }
 
-async function submitMove(doc, folder, name) {
+async function submitMove(doc, asked) {
+  // Two dialogs end here: "Переименовать" (folder and name only) and "Переместить" (collection, folder,
+  // name). The fields of a dialog that is not on the screen are not read.
+  const pick = asked || {}
+  const bucket = pick.bucket || ($('m-bucket') ? $('m-bucket').value : doc.bucket)
+  const folder = pick.folder !== undefined ? pick.folder : ($('m-folder') ? $('m-folder').value : '')
+  const name = pick.name !== undefined ? pick.name.trim() : ($('m-name') ? $('m-name').value.trim() : doc.name)
   closeModal()
   progress(true)
   try {
-    const res = await post('api/move', { bucket: doc.bucket, doc: doc.key, folder, name })
-    toast(doc.name + ': ' + (res.moved ? t('перемещён') : t('имя не изменилось')), 'good')
-    if (res.moved) await scanQuiet()
+    const body = { bucket: doc.bucket, doc: doc.key, folder, name }
+    if (bucket !== doc.bucket) body.to_bucket = bucket
+    const res = await post('api/move', body)
+    const into = bucket !== doc.bucket ? ' → ' + bucketTitle(bucket) : ''
+    toast(doc.name + ': ' + (res.moved ? t('перемещён') + into : t('имя не изменилось')), 'good')
+    // The target collection owns the text of a moved file: its scan is the one that indexes it.
+    if (res.moved) await scanQuiet(res.scan && res.bucket ? res.bucket : state.bucket)
     state.selected = null
     closePreview()
     await reload()
+    await loadState()
   } catch (e) {
     toast(e.message, 'bad')
   } finally {
@@ -1250,9 +1297,9 @@ async function submitFile(doc, text) {
 
 // scanQuiet indexes the new and changed files without a question: the person already said what he
 // wants by moving or saving a file.
-async function scanQuiet() {
+async function scanQuiet(bucket) {
   try {
-    await post('api/scan', { bucket: state.bucket, mode: 'changed' })
+    await post('api/scan', { bucket: bucket || state.bucket, mode: 'changed' })
   } catch (e) { /* the answer of the move is what matters; a failed scan shows on the next refresh */ }
 }
 

@@ -315,7 +315,7 @@ func (a *app) bulk(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "нужна папка"})
 				return
 			}
-			_, err = a.install.Move(ctx, token, req.Bucket, doc, req.Folder, "")
+			_, err = a.install.Move(ctx, token, req.Bucket, doc, req.Folder, "", "")
 		case "delete":
 			err = a.install.Delete(ctx, token, req.Bucket, doc)
 		default:
@@ -436,10 +436,11 @@ func (a *app) upload(w http.ResponseWriter, r *http.Request) {
 // that leaves them is a file the index no longer owns.
 func (a *app) move(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Bucket string `json:"bucket"`
-		Doc    string `json:"doc"`
-		Folder string `json:"folder"`
-		Name   string `json:"name"`
+		Bucket   string `json:"bucket"`
+		Doc      string `json:"doc"`
+		Folder   string `json:"folder"`
+		Name     string `json:"name"`
+		ToBucket string `json:"to_bucket"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Doc == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "нужен документ"})
@@ -449,7 +450,7 @@ func (a *app) move(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "этой установке не разрешено менять документы"})
 		return
 	}
-	res, err := a.install.Move(r.Context(), token(r), req.Bucket, req.Doc, req.Folder, req.Name)
+	res, err := a.install.Move(r.Context(), token(r), req.Bucket, req.Doc, req.Folder, req.Name, req.ToBucket)
 	if err != nil {
 		writeError(w, err)
 		return
