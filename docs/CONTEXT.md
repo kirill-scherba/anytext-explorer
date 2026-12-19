@@ -3,6 +3,16 @@
 The state of the project and the decisions behind it. Newest on top; history is appended, not
 rewritten.
 
+## 19.12.2026 — 0.8.1: папки в списке не сплющиваются
+
+Кирилл: при большом числе папок в левой колонке высота строк уменьшается, а на длинном списке с
+прокруткой текста на строках не видно совсем. Причина — раскладка: `.folders` это flex-колонка с
+`max-height: 28vh` и `overflow: auto`, а у `.folder` стоит `overflow: hidden` (для длинных имён с
+многоточием). У flex-элемента с `overflow: hidden` минимальная высота по содержимому не
+удерживается, и когда список выше `28vh`, строки сжимаются до нуля вместо прокрутки. Добавлено
+`flex: 0 0 auto` и `line-height: 1.35` — строки держат свою высоту, а прокручивается контейнер.
+Проверено на локальной установке на коллекции с большим числом папок.
+
 ## 25.11.2026 — the module, and the end of the terminal version
 
 **The decision.** The explorer is a module with a browser screen. The terminal version was dropped the

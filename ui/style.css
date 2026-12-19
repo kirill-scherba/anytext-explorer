@@ -190,8 +190,9 @@ select:focus, textarea:focus { outline: none; border-color: var(--accent); }
 
 .folders { display: flex; flex-direction: column; gap: 1px; max-height: 28vh; overflow: auto; }
 .folder {
+  flex: 0 0 auto;   /* a flex child with overflow: hidden may shrink to zero height in a column with max-height: the list must scroll, not squash the rows */
   padding: 4px 8px; border-radius: 6px; cursor: pointer; color: var(--dim);
-  font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12.5px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   direction: rtl; text-align: left;   /* a long path keeps its last segment visible */
 }
 .folder:hover { background: var(--bg-raised); color: var(--text); }
